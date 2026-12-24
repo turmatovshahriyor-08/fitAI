@@ -40,3 +40,41 @@ export async function currentUserId(create: boolean): Promise<string | null> {
     return null;
   }
 }
+
+/** Where supabase-js keeps its session in localStorage. */
+function sessionKey(): string | null {
+  try { return `sb-${new URL(url as string).hostname.split('.')[0]}-auth-token`; } catch { return null; }
+}
+
+/**
+ * Reads the saved session without loading the library, so the first screen stays fast.
+ * True only for a real (non-anonymous) sign-in that can still be refreshed.
+ */
+export function hasStoredLogin(): boolean {
+  const key = sessionKey();
+  if (!key) return false;
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return false;
+    const s = JSON.parse(raw);
+    return Boolean(s?.refresh_token && s?.user && !s.user.is_anonymous);
+  } catch {
+    return false;
+  }
+}
+
+/** Starts the Google sign-in; the browser leaves the page. Throws if it cannot start. */
+export async function signInWithGoogle(): Promise<void> {
+  const sb = await getSupabase();
+  if (!sb) throw new Error('unavailable');
+  const redirectTo = `${window.location.origin}${import.meta.env.BASE_URL}`;
+  const { data: { session } } = await sb.auth.getSession();
+  if (session?.user.is_anonymous) {
+    // An old guest session: try to keep its data by linking, else start fresh
+    const { error } = await sb.auth.linkIdentity({ provider: 'google', options: { redirectTo } });
+    if (!error) return;
+    await sb.auth.signOut();
+  }
+  const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo } });
+  if (error) throw error;
+}

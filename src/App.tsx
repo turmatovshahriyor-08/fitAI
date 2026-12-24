@@ -12,6 +12,7 @@ import { getToolDescription } from './descriptions';
 import { AuthControls } from './AuthControls';
 import { TopSpotlight } from './TopSpotlight';
 import { SortMenu } from './SortMenu';
+import { initialLang, saveLang } from './lang';
 import { ToolLogo } from './ToolLogo';
 
 const cats: Category[] = ['chat', 'image', 'coding', 'video', 'audio', 'productivity', 'writing', 'research', 'design', 'marketing', 'education', 'automation', 'data', 'translation', 'cybersecurity', 'presentation', '3d', 'business'];
@@ -22,18 +23,12 @@ const rankStyle = (n: number) =>
   : n === 3 ? 'bg-orange-400/40 text-orange-900 dark:text-orange-200'
   : 'bg-white/60 text-zinc-800 dark:bg-white/10 dark:text-zinc-100';
 const priceRank = { free: 0, freemium: 1, paid: 2 } as const;
-const langs: Lang[] = ['en', 'ru', 'uz'];
 const locales: Record<Lang, string> = { en: 'en-US', ru: 'ru-RU', uz: 'uz-UZ' };
 const MAX_COMPARE = 4;
 const PAGE_SIZE = 24; // cards drawn at once; the rest sit behind "Show more"
 type Sort = 'default' | 'rating' | 'name' | 'price';
 const sorts: Sort[] = ['default', 'rating', 'name', 'price'];
 const sortKey: Record<Sort, string> = { default: 'sortDefault', rating: 'sortRating', name: 'sortName', price: 'sortPrice' };
-
-function initialLang(): Lang {
-  const q = new URLSearchParams(window.location.search).get('lang');
-  return langs.includes(q as Lang) ? (q as Lang) : 'en';
-}
 
 function initialPicked(): string[] {
   const raw = new URLSearchParams(window.location.search).get('compare');
@@ -160,6 +155,7 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.lang = lang;
+    saveLang(lang);
     const url = new URL(window.location.href);
     if (lang === 'en') url.searchParams.delete('lang'); else url.searchParams.set('lang', lang);
     window.history.replaceState(null, '', url);

@@ -47,3 +47,9 @@ The Google button links an existing anonymous session to Google where supported,
 - The Supabase library is a separate file, loaded when the browser is idle.
 - On phones and touch screens the small glass surfaces have no backdrop blur; only the header and overlays blur.
 - 24 cards are drawn at a time ("Show more"), off-screen cards are skipped by `content-visibility`.
+
+## Login required
+The site draws nothing but a sign-in screen until the visitor has signed in with Google (`src/AuthGate.tsx`).
+- A saved sign-in is detected from localStorage, so returning visitors see no delay; Supabase loads in the background to confirm it.
+- This is a front-end gate on a static site: the catalog still ships inside the JavaScript file, so it hides the site from normal use, not from someone who reads the code. What truly needs protection (reviews) is protected in the database: run `supabase/require-login.sql`.
+- If Supabase is not configured (for example local development without `.env.production`), the gate is skipped.
