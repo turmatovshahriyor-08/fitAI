@@ -27,7 +27,7 @@ export function getSupabaseIdle(): Promise<SupabaseClient | null> {
 }
 
 /** Returns only a real signed-in user's id. Never creates an anonymous account. */
-export async function currentUserId(_create = false): Promise<string | null> {
+export async function currentUserId(): Promise<string | null> {
   const sb = await getSupabase();
   if (!sb) return null;
   try {
