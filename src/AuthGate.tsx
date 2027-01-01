@@ -41,7 +41,7 @@ function GoogleG() {
  */
 export function AuthGate({ children }: { children: ReactNode }) {
   const [state, setState] = useState<Gate>(() =>
-    !supabaseConfigured ? 'in' : comingBackFromGoogle() ? 'checking' : hasStoredLogin() ? 'in' : 'out');
+    !supabaseConfigured ? 'out' : comingBackFromGoogle() ? 'checking' : hasStoredLogin() ? 'in' : 'out');
   const stateRef = useRef<Gate>(state);
   const [lang, setLang] = useState<Lang>(initialLang);
   const [busy, setBusy] = useState(false);
@@ -101,11 +101,11 @@ export function AuthGate({ children }: { children: ReactNode }) {
         {state === 'out' && (
           <>
             <p className="mt-2 text-sm text-zinc-700 dark:text-zinc-300">{t.gateText}</p>
-            <button type="button" onClick={signIn} disabled={busy}
+            <button type="button" onClick={signIn} disabled={!supabaseConfigured || busy}
               className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-2xl bg-white px-4 text-sm font-semibold text-zinc-800 shadow-md ring-1 ring-black/10 transition active:scale-[0.98] disabled:opacity-60">
               <GoogleG />{busy ? t.loginBusy : t.loginGoogle}
             </button>
-            {failed && <p role="alert" className="mt-3 text-xs text-red-600 dark:text-red-400">{t.gateError}</p>}
+            {(!supabaseConfigured || failed) && <p role="alert" className="mt-3 text-xs text-red-600 dark:text-red-400">{!supabaseConfigured ? t.loginUnavailable : t.gateError}</p>}
             <p className="mt-4 text-xs text-zinc-600 dark:text-zinc-400">{t.gateNote}</p>
           </>
         )}
