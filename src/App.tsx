@@ -14,7 +14,6 @@ import { TopSpotlight } from './TopSpotlight';
 import { SortMenu } from './SortMenu';
 import { AccountDialog } from './AccountDialog';
 import { recordView } from './cloud';
-import { UserCog } from 'lucide-react';
 import { initialLang, saveLang } from './lang';
 import { ToolLogo } from './ToolLogo';
 
@@ -318,8 +317,7 @@ export default function App() {
           {t.title}
         </button>
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <button type="button" onClick={() => setAccount(true)} aria-label="Account" className="glass glass-press grid h-11 w-11 place-items-center rounded-full"><UserCog size={18} /></button>
-          <AuthControls t={t} lang={lang} onLangChange={setLang} dark={dark} onToggleTheme={toggleTheme} />
+          <AuthControls t={t} lang={lang} onLangChange={setLang} dark={dark} onToggleTheme={toggleTheme} onOpenAccount={() => setAccount(true)} />
         </div>
       </header>
 
