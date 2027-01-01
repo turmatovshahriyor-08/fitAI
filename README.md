@@ -53,3 +53,20 @@ The site draws nothing but a sign-in screen until the visitor has signed in with
 - A saved sign-in is detected from localStorage, so returning visitors see no delay; Supabase loads in the background to confirm it.
 - This is a front-end gate on a static site: the catalog still ships inside the JavaScript file, so it hides the site from normal use, not from someone who reads the code. What truly needs protection (reviews) is protected in the database: run `supabase/require-login.sql`.
 - If Supabase is not configured (for example local development without `.env.production`), the gate is skipped.
+
+
+## Production backend hardening
+
+For a production Supabase project, run the SQL files in this order in **Supabase → SQL Editor**:
+
+1. `supabase/schema.sql` — creates shared reviews and their base policies.
+2. `supabase/backend.sql` — creates profiles, per-user favorites, viewing history and account deletion.
+3. `supabase/production-hardening.sql` — applies strict non-anonymous-user RLS policies, explicit grants and query indexes.
+
+Then configure Google OAuth as described above. The hardening migration denies anonymous access to profiles, favorites, viewing history and reviews; each signed-in user can access only their own private account data. Reviews are readable by signed-in non-anonymous users, while hidden reviews remain visible only to their owner.
+
+**Important deployment checks**
+- Keep only the Supabase project URL and public anon/publishable key in frontend build variables. Never expose a service-role key or Google OAuth client secret in the browser or repository.
+- Configure the Supabase Auth site URL and allowed redirect URLs for the deployed site and local development.
+- Enable email/OAuth provider settings in Supabase and test sign-in, sign-out, account switching, cross-device favorites, review ownership, data export and account deletion using two separate test accounts.
+- The Google sign-in screen is a user-experience gate. Database RLS is the actual security boundary for personal data; the public AI catalog is intentionally shipped to the browser.
