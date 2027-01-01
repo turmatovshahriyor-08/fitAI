@@ -102,19 +102,6 @@ export async function signUpWithEmail(email: string, password: string): Promise<
   return Boolean(data.session);
 }
 
-/** Starts Sign in with Apple using Supabase OAuth. */
-export async function signInWithApple(): Promise<void> {
-  const sb = await getSupabase();
-  if (!sb) throw new Error('unavailable');
-  const redirectTo = `${window.location.origin}${import.meta.env.BASE_URL}`;
-  const { error } = await sb.auth.signInWithOAuth({
-    provider: 'apple',
-    options: { redirectTo },
-  });
-  if (error) throw error;
-}
-
-
 /** Send a password-reset email. The redirect must be allow-listed in Supabase Auth URL Configuration. */
 export async function resetPasswordForEmail(email: string): Promise<void> {
   const sb = await getSupabase();
