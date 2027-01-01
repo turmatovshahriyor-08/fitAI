@@ -49,7 +49,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [recoveryPassword, setRecoveryPassword] = useState('');
-  const [emailMode, setEmailMode] = useState<'login' | 'signup' | 'reset'>('login');
+  const [emailMode, setEmailMode] = useState<'login' | 'signup' | 'reset'>('signup');
   const [emailMessage, setEmailMessage] = useState('');
   const [emailError, setEmailError] = useState('');
   const t = ui[lang];
