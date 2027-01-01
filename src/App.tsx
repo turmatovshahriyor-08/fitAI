@@ -12,6 +12,9 @@ import { getToolDescription } from './descriptions';
 import { AuthControls } from './AuthControls';
 import { TopSpotlight } from './TopSpotlight';
 import { SortMenu } from './SortMenu';
+import { AccountDialog } from './AccountDialog';
+import { recordView } from './cloud';
+import { UserCog } from 'lucide-react';
 import { initialLang, saveLang } from './lang';
 import { ToolLogo } from './ToolLogo';
 
@@ -133,7 +136,8 @@ export default function App() {
   const [wizard, setWizard] = useState(false);
   const { reviews, save, remove, stats, shared, loading: reviewsLoading } = useReviews();
   const { favs, toggle: toggleFav } = useFavorites();
-  const openToolDialog = (name: string) => setOpenTool(name);
+  const [account, setAccount] = useState(false);
+  const openToolDialog = (name: string) => { setOpenTool(name); void recordView(name); };
   const rate = useRate();
   const t = ui[lang];
   const describe = (tool: Tool) => getToolDescription(tool, lang);
@@ -314,6 +318,7 @@ export default function App() {
           {t.title}
         </button>
         <div className="flex flex-wrap items-center justify-end gap-2">
+          <button type="button" onClick={() => setAccount(true)} aria-label="Account" className="glass glass-press grid h-11 w-11 place-items-center rounded-full"><UserCog size={18} /></button>
           <AuthControls t={t} lang={lang} onLangChange={setLang} dark={dark} onToggleTheme={toggleTheme} />
         </div>
       </header>
@@ -459,6 +464,8 @@ export default function App() {
         )}
         </>
       )}
+
+      {account && <AccountDialog lang={lang} onClose={() => setAccount(false)} onOpen={(n) => { setAccount(false); openToolDialog(n); }} />}
 
       <footer className="mt-12 space-y-2 text-xs text-zinc-600 dark:text-zinc-400">
         <p>{t.priceNote}</p>
