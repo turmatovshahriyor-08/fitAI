@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { getSupabase, getSupabaseIdle, hasStoredLogin, signInWithGoogle, supabaseConfigured } from './supabase';
+import { getSupabase, getSupabaseIdle, hasStoredLogin, signInWithGoogle, signInWithApple, signInWithEmail, signUpWithEmail, supabaseConfigured } from './supabase';
 import { ui, type Lang } from './data';
 import { initialLang, saveLang } from './lang';
 
@@ -46,6 +46,11 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [lang, setLang] = useState<Lang>(initialLang);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [emailMode, setEmailMode] = useState<'login' | 'signup'>('login');
+  const [emailMessage, setEmailMessage] = useState('');
+  const [emailError, setEmailError] = useState('');
   const t = ui[lang];
 
   useEffect(() => {
@@ -90,6 +95,29 @@ export function AuthGate({ children }: { children: ReactNode }) {
     }
   };
 
+  const signInApple = async () => {
+    setBusy(true); setFailed(false); rememberPage();
+    try { await signInWithApple(); }
+    catch { setFailed(true); setBusy(false); }
+  };
+
+  const submitEmail = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setBusy(true); setEmailError(''); setEmailMessage('');
+    try {
+      if (emailMode === 'signup') {
+        const hasSession = await signUpWithEmail(email, password);
+        if (hasSession) { stateRef.current = 'in'; setState('in'); }
+        else setEmailMessage(lang === 'uz' ? 'Tasdiqlash havolasi emailingizga yuborildi.' : lang === 'ru' ? 'Ссылка подтверждения отправлена на вашу почту.' : 'A confirmation link has been sent to your email.');
+      } else {
+        await signInWithEmail(email, password);
+        stateRef.current = 'in'; setState('in');
+      }
+    } catch (error) {
+      setEmailError(error instanceof Error ? error.message : t.gateError);
+    } finally { setBusy(false); }
+  };
+
   if (state === 'in') return <>{children}</>;
 
   return (
@@ -105,7 +133,31 @@ export function AuthGate({ children }: { children: ReactNode }) {
               className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-2xl bg-white px-4 text-sm font-semibold text-zinc-800 shadow-md ring-1 ring-black/10 transition active:scale-[0.98] disabled:opacity-60">
               <GoogleG />{busy ? t.loginBusy : t.loginGoogle}
             </button>
-            {(!supabaseConfigured || failed) && <p role="alert" className="mt-3 text-xs text-red-600 dark:text-red-400">{!supabaseConfigured ? t.loginUnavailable : t.gateError}</p>}
+            <button type="button" onClick={signInApple} disabled={!supabaseConfigured || busy}
+              className="mt-3 inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-2xl bg-black px-4 text-sm font-semibold text-white shadow-md transition active:scale-[0.98] disabled:opacity-60">
+              <span aria-hidden="true" className="text-xl leading-none"></span>{lang === 'uz' ? 'Apple orqali kirish' : lang === 'ru' ? 'Войти через Apple' : 'Continue with Apple'}
+            </button>
+            <div className="my-5 flex items-center gap-3 text-xs text-zinc-500"><span className="h-px flex-1 bg-current/20" />{lang === 'uz' ? 'YOKI EMAIL ORQALI' : lang === 'ru' ? 'ИЛИ ПО EMAIL' : 'OR WITH EMAIL'}<span className="h-px flex-1 bg-current/20" /></div>
+            <form onSubmit={submitEmail} className="space-y-3 text-left">
+              <label className="block text-xs font-medium">{lang === 'uz' ? 'Email manzil' : lang === 'ru' ? 'Email' : 'Email address'}
+                <input type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)}
+                  className="mt-1 min-h-11 w-full rounded-xl border border-zinc-300 bg-white/80 px-3 text-sm text-zinc-900 outline-none focus:ring-2 focus:ring-accent-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white" placeholder="name@example.com" />
+              </label>
+              <label className="block text-xs font-medium">{lang === 'uz' ? 'Parol' : lang === 'ru' ? 'Пароль' : 'Password'}
+                <input type="password" autoComplete={emailMode === 'signup' ? 'new-password' : 'current-password'} minLength={8} required value={password} onChange={e => setPassword(e.target.value)}
+                  className="mt-1 min-h-11 w-full rounded-xl border border-zinc-300 bg-white/80 px-3 text-sm text-zinc-900 outline-none focus:ring-2 focus:ring-accent-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white" placeholder={lang === 'uz' ? 'Kamida 8 belgi' : lang === 'ru' ? 'Минимум 8 символов' : 'At least 8 characters'} />
+              </label>
+              <button type="submit" disabled={!supabaseConfigured || busy}
+                className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-accent-600 px-4 text-sm font-semibold text-white transition disabled:opacity-60">
+                {busy ? t.loginBusy : emailMode === 'login' ? (lang === 'uz' ? 'Email bilan kirish' : lang === 'ru' ? 'Войти по email' : 'Sign in with email') : (lang === 'uz' ? 'Hisob yaratish' : lang === 'ru' ? 'Создать аккаунт' : 'Create account')}
+              </button>
+            </form>
+            <button type="button" onClick={() => { setEmailMode(emailMode === 'login' ? 'signup' : 'login'); setEmailError(''); setEmailMessage(''); }}
+              className="mt-3 text-xs font-medium text-accent-600 underline underline-offset-4">
+              {emailMode === 'login' ? (lang === 'uz' ? 'Hisobingiz yo‘qmi? Ro‘yxatdan o‘ting' : lang === 'ru' ? 'Нет аккаунта? Зарегистрируйтесь' : 'New here? Create an account') : (lang === 'uz' ? 'Hisobingiz bormi? Kiring' : lang === 'ru' ? 'Уже есть аккаунт? Войти' : 'Already have an account? Sign in')}
+            </button>
+            {(emailError || failed) && <p role="alert" className="mt-3 break-words text-xs text-red-600 dark:text-red-400">{emailError || (!supabaseConfigured ? t.loginUnavailable : t.gateError)}</p>}
+            {emailMessage && <p role="status" className="mt-3 text-xs text-emerald-700 dark:text-emerald-400">{emailMessage}</p>}
             <p className="mt-4 text-xs text-zinc-600 dark:text-zinc-400">{t.gateNote}</p>
           </>
         )}
