@@ -57,7 +57,7 @@ export function AccountDialog({ lang, onOpen, onClose }: { lang: Lang; onOpen: (
     const s = await session();
     const res = await s?.sb.rpc('delete_my_account');
     if (!s || !res || res.error) { setNote(t.fail); return; }
-    ['retint-favorites', 'fitai-fav-owner', 'retint-reviews-v1'].forEach((k) => localStorage.removeItem(k));
+    ['retint-favorites', 'fitai-fav-owner', 'retint-reviews-v1', `fitai-favorites:${s.uid}`, `fitai-reviews:${s.uid}`].forEach((k) => localStorage.removeItem(k));
     await s.sb.auth.signOut({ scope: 'local' }); // the sign-in screen takes over
   };
 
