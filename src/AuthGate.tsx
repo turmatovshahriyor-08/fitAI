@@ -71,7 +71,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       }
     };
     if (stateRef.current === 'checking') timer = window.setTimeout(() => { if (alive) apply(false); }, 12000);
-    (stateRef.current === 'checking' ? getSupabase() : getSupabaseIdle()).then((sb) => {
+    (stateRef.current === 'checking' ? getSupabase() : getSupabaseIdle()).then(async (sb) => {
       if (!alive) return;
       if (!sb) { if (stateRef.current === 'checking') apply(false); return; } // offline with a saved login: stay in
       const { data: { subscription } } = sb.auth.onAuthStateChange((event, session) => {
