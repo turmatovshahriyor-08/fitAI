@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { getSupabase, getSupabaseIdle, hasStoredLogin, signInWithGoogle, supabaseConfigured } from './supabase';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { getSupabase, getSupabaseIdle, hasStoredLogin, signInWithGoogle, signInWithApple, signInWithEmail, signUpWithEmail, resetPasswordForEmail, resendSignupConfirmation, updateAccountPassword, supabaseConfigured } from './supabase';
 import { ui, type Lang } from './data';
 import { initialLang, saveLang } from './lang';
 
-type Gate = 'checking' | 'out' | 'in';
+type Gate = 'checking' | 'out' | 'in' | 'recovery';
 const RETURN_KEY = 'fitai-return';
 const LANG_LABEL: Record<Lang, string> = { uz: 'O‘zbek', en: 'English', ru: 'Русский' };
 
@@ -41,11 +41,17 @@ function GoogleG() {
  */
 export function AuthGate({ children }: { children: ReactNode }) {
   const [state, setState] = useState<Gate>(() =>
-    !supabaseConfigured ? 'in' : comingBackFromGoogle() ? 'checking' : hasStoredLogin() ? 'in' : 'out');
+    !supabaseConfigured ? 'out' : comingBackFromGoogle() ? 'checking' : hasStoredLogin() ? 'in' : 'out');
   const stateRef = useRef<Gate>(state);
   const [lang, setLang] = useState<Lang>(initialLang);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [recoveryPassword, setRecoveryPassword] = useState('');
+  const [emailMode, setEmailMode] = useState<'login' | 'signup' | 'reset'>('login');
+  const [emailMessage, setEmailMessage] = useState('');
+  const [emailError, setEmailError] = useState('');
   const t = ui[lang];
 
   useEffect(() => {
@@ -68,8 +74,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
     (stateRef.current === 'checking' ? getSupabase() : getSupabaseIdle()).then((sb) => {
       if (!alive) return;
       if (!sb) { if (stateRef.current === 'checking') apply(false); return; } // offline with a saved login: stay in
-      const { data: { subscription } } = sb.auth.onAuthStateChange((_event, session) => {
-        if (alive) apply(!!session && !session.user.is_anonymous);
+      const { data: { subscription } } = sb.auth.onAuthStateChange((event, session) => {
+        if (!alive) return;
+        if (event === 'PASSWORD_RECOVERY') { stateRef.current = 'recovery'; setState('recovery'); return; }
+        apply(!!session && !session.user.is_anonymous);
       });
       unsubscribe = () => subscription.unsubscribe();
     });
@@ -90,6 +98,42 @@ export function AuthGate({ children }: { children: ReactNode }) {
     }
   };
 
+  const signInApple = async () => {
+    setBusy(true); setFailed(false); rememberPage();
+    try { await signInWithApple(); }
+    catch { setFailed(true); setBusy(false); }
+  };
+
+  const submitEmail = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setBusy(true); setEmailError(''); setEmailMessage('');
+    try {
+      if (emailMode === 'reset') {
+        await resetPasswordForEmail(email);
+        setEmailMessage(lang === 'uz' ? 'Parolni tiklash havolasi emailingizga yuborildi.' : lang === 'ru' ? 'Ссылка для сброса пароля отправлена на почту.' : 'Password reset link sent to your email.');
+      } else if (emailMode === 'signup') {
+        const hasSession = await signUpWithEmail(email, password);
+        if (hasSession) { stateRef.current = 'in'; setState('in'); }
+        else setEmailMessage(lang === 'uz' ? 'Tasdiqlash havolasi emailingizga yuborildi.' : lang === 'ru' ? 'Ссылка подтверждения отправлена на вашу почту.' : 'A confirmation link has been sent to your email.');
+      } else {
+        await signInWithEmail(email, password);
+        stateRef.current = 'in'; setState('in');
+      }
+    } catch (error) {
+      setEmailError(error instanceof Error ? error.message : t.gateError);
+    } finally { setBusy(false); }
+  };
+
+  const submitNewPassword = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); setBusy(true); setEmailError(''); setEmailMessage('');
+    try {
+      await updateAccountPassword(recoveryPassword);
+      stateRef.current = 'in'; setState('in');
+    } catch (error) {
+      setEmailError(error instanceof Error ? error.message : t.gateError);
+    } finally { setBusy(false); }
+  };
+
   if (state === 'in') return <>{children}</>;
 
   return (
@@ -101,13 +145,61 @@ export function AuthGate({ children }: { children: ReactNode }) {
         {state === 'out' && (
           <>
             <p className="mt-2 text-sm text-zinc-700 dark:text-zinc-300">{t.gateText}</p>
-            <button type="button" onClick={signIn} disabled={busy}
+            <button type="button" onClick={signIn} disabled={!supabaseConfigured || busy}
               className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-2xl bg-white px-4 text-sm font-semibold text-zinc-800 shadow-md ring-1 ring-black/10 transition active:scale-[0.98] disabled:opacity-60">
               <GoogleG />{busy ? t.loginBusy : t.loginGoogle}
             </button>
-            {failed && <p role="alert" className="mt-3 text-xs text-red-600 dark:text-red-400">{t.gateError}</p>}
+            <button type="button" onClick={signInApple} disabled={!supabaseConfigured || busy}
+              className="mt-3 inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-2xl bg-black px-4 text-sm font-semibold text-white shadow-md transition active:scale-[0.98] disabled:opacity-60">
+              <span aria-hidden="true" className="text-xl leading-none"></span>{lang === 'uz' ? 'Apple orqali kirish' : lang === 'ru' ? 'Войти через Apple' : 'Continue with Apple'}
+            </button>
+            <div className="my-5 flex items-center gap-3 text-xs text-zinc-500"><span className="h-px flex-1 bg-current/20" />{lang === 'uz' ? 'YOKI EMAIL ORQALI' : lang === 'ru' ? 'ИЛИ ПО EMAIL' : 'OR WITH EMAIL'}<span className="h-px flex-1 bg-current/20" /></div>
+            <form onSubmit={submitEmail} className="space-y-3 text-left">
+              <label className="block text-xs font-medium">{lang === 'uz' ? 'Email manzil' : lang === 'ru' ? 'Email' : 'Email address'}
+                <input type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)}
+                  className="mt-1 min-h-11 w-full rounded-xl border border-zinc-300 bg-white/80 px-3 text-sm text-zinc-900 outline-none focus:ring-2 focus:ring-accent-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white" placeholder="name@example.com" />
+              </label>
+              <label className="block text-xs font-medium">{lang === 'uz' ? 'Parol' : lang === 'ru' ? 'Пароль' : 'Password'}
+                <input type="password" autoComplete={emailMode === 'signup' ? 'new-password' : 'current-password'} minLength={8} required={emailMode !== 'reset'} disabled={emailMode === 'reset'} value={password} onChange={e => setPassword(e.target.value)}
+                  className="mt-1 min-h-11 w-full rounded-xl border border-zinc-300 bg-white/80 px-3 text-sm text-zinc-900 outline-none focus:ring-2 focus:ring-accent-500 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white" placeholder={lang === 'uz' ? 'Kamida 8 belgi' : lang === 'ru' ? 'Минимум 8 символов' : 'At least 8 characters'} />
+              </label>
+              <button type="submit" disabled={!supabaseConfigured || busy}
+                className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-accent-600 px-4 text-sm font-semibold text-white transition disabled:opacity-60">
+                {busy ? t.loginBusy : emailMode === 'reset' ? (lang === 'uz' ? 'Tiklash havolasini yuborish' : lang === 'ru' ? 'Отправить ссылку' : 'Send reset link') : emailMode === 'login' ? (lang === 'uz' ? 'Email bilan kirish' : lang === 'ru' ? 'Войти по email' : 'Sign in with email') : (lang === 'uz' ? 'Hisob yaratish' : lang === 'ru' ? 'Создать аккаунт' : 'Create account')}
+              </button>
+            </form>
+            {emailMode === 'login' && <button type="button" onClick={() => { setEmailMode('reset'); setEmailError(''); setEmailMessage(''); }}
+              className="mt-3 block w-full text-xs font-medium text-accent-600 underline underline-offset-4">
+              {lang === 'uz' ? 'Parolni unutdingizmi?' : lang === 'ru' ? 'Забыли пароль?' : 'Forgot password?'}
+            </button>}
+            <button type="button" onClick={() => { setEmailMode(emailMode === 'signup' ? 'login' : 'signup'); setEmailError(''); setEmailMessage(''); }}
+              className="mt-3 text-xs font-medium text-accent-600 underline underline-offset-4">
+              {emailMode === 'signup' ? (lang === 'uz' ? 'Hisobingiz bormi? Kiring' : lang === 'ru' ? 'Уже есть аккаунт? Войти' : 'Already have an account? Sign in') : (lang === 'uz' ? 'Hisobingiz yo‘qmi? Ro‘yxatdan o‘ting' : lang === 'ru' ? 'Нет аккаунта? Зарегистрируйтесь' : 'New here? Create an account')}
+            </button>
+            {emailMode === 'reset' && <button type="button" onClick={() => { setEmailMode('login'); setEmailError(''); setEmailMessage(''); }}
+              className="mt-2 block w-full text-xs text-zinc-500 underline">{lang === 'uz' ? 'Kirishga qaytish' : lang === 'ru' ? 'Назад ко входу' : 'Back to sign in'}</button>}
+            {emailMessage && emailMode === 'signup' && <button type="button" onClick={async () => {
+              setBusy(true); setEmailError('');
+              try { await resendSignupConfirmation(email); setEmailMessage(lang === 'uz' ? 'Tasdiqlash xati qayta yuborildi.' : lang === 'ru' ? 'Письмо подтверждения отправлено повторно.' : 'Confirmation email resent.'); }
+              catch (error) { setEmailError(error instanceof Error ? error.message : t.gateError); }
+              finally { setBusy(false); }
+            }} disabled={busy || !email.trim()} className="mt-2 block w-full text-xs text-accent-600 underline">{lang === 'uz' ? 'Tasdiqlash xatini qayta yuborish' : lang === 'ru' ? 'Отправить письмо повторно' : 'Resend confirmation email'}</button>}
+            {(emailError || failed) && <p role="alert" className="mt-3 break-words text-xs text-red-600 dark:text-red-400">{emailError || (!supabaseConfigured ? t.loginUnavailable : t.gateError)}</p>}
+            {emailMessage && <p role="status" className="mt-3 text-xs text-emerald-700 dark:text-emerald-400">{emailMessage}</p>}
             <p className="mt-4 text-xs text-zinc-600 dark:text-zinc-400">{t.gateNote}</p>
           </>
+        )}
+        {state === 'recovery' && (
+          <form onSubmit={submitNewPassword} className="mt-5 space-y-3 text-left">
+            <label className="block text-xs font-medium">{lang === 'uz' ? 'Yangi parol' : lang === 'ru' ? 'Новый пароль' : 'New password'}
+              <input type="password" autoComplete="new-password" minLength={8} required value={recoveryPassword} onChange={e => setRecoveryPassword(e.target.value)}
+                className="mt-1 min-h-11 w-full rounded-xl border border-zinc-300 bg-white/80 px-3 text-sm text-zinc-900 outline-none focus:ring-2 focus:ring-accent-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white" placeholder={lang === 'uz' ? 'Kamida 8 belgi' : lang === 'ru' ? 'Минимум 8 символов' : 'At least 8 characters'} />
+            </label>
+            <button type="submit" disabled={busy || !supabaseConfigured} className="min-h-11 w-full rounded-xl bg-accent-600 px-4 text-sm font-semibold text-white disabled:opacity-60">
+              {busy ? t.loginBusy : lang === 'uz' ? 'Yangi parolni saqlash' : lang === 'ru' ? 'Сохранить пароль' : 'Save new password'}
+            </button>
+            {emailError && <p role="alert" className="break-words text-xs text-red-600">{emailError}</p>}
+          </form>
         )}
         <div role="group" aria-label="Language" className="glass mt-6 inline-flex rounded-full p-1">
           {(['uz', 'en', 'ru'] as const).map((l) => (

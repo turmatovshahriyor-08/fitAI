@@ -78,3 +78,66 @@ export async function signInWithGoogle(): Promise<void> {
   const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo } });
   if (error) throw error;
 }
+
+
+/** Sign in with an email address and password. */
+export async function signInWithEmail(email: string, password: string): Promise<void> {
+  const sb = await getSupabase();
+  if (!sb) throw new Error('unavailable');
+  const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
+  if (error) throw error;
+}
+
+/** Create an account; Supabase may require email confirmation before the first session. */
+export async function signUpWithEmail(email: string, password: string): Promise<boolean> {
+  const sb = await getSupabase();
+  if (!sb) throw new Error('unavailable');
+  const emailRedirectTo = `${window.location.origin}${import.meta.env.BASE_URL}`;
+  const { data, error } = await sb.auth.signUp({
+    email: email.trim(),
+    password,
+    options: { emailRedirectTo },
+  });
+  if (error) throw error;
+  return Boolean(data.session);
+}
+
+/** Starts Sign in with Apple using Supabase OAuth. */
+export async function signInWithApple(): Promise<void> {
+  const sb = await getSupabase();
+  if (!sb) throw new Error('unavailable');
+  const redirectTo = `${window.location.origin}${import.meta.env.BASE_URL}`;
+  const { error } = await sb.auth.signInWithOAuth({
+    provider: 'apple',
+    options: { redirectTo },
+  });
+  if (error) throw error;
+}
+
+
+/** Send a password-reset email. The redirect must be allow-listed in Supabase Auth URL Configuration. */
+export async function resetPasswordForEmail(email: string): Promise<void> {
+  const sb = await getSupabase();
+  if (!sb) throw new Error('unavailable');
+  const redirectTo = `${window.location.origin}${import.meta.env.BASE_URL}`;
+  const { error } = await sb.auth.resetPasswordForEmail(email.trim(), { redirectTo });
+  if (error) throw error;
+}
+
+/** Resend the email-confirmation link for an account that has not confirmed its address. */
+export async function resendSignupConfirmation(email: string): Promise<void> {
+  const sb = await getSupabase();
+  if (!sb) throw new Error('unavailable');
+  const emailRedirectTo = `${window.location.origin}${import.meta.env.BASE_URL}`;
+  const { error } = await sb.auth.resend({ type: 'signup', email: email.trim(), options: { emailRedirectTo } });
+  if (error) throw error;
+}
+
+
+/** Set a new password after the user follows a recovery link. */
+export async function updateAccountPassword(password: string): Promise<void> {
+  const sb = await getSupabase();
+  if (!sb) throw new Error('unavailable');
+  const { error } = await sb.auth.updateUser({ password });
+  if (error) throw error;
+}
