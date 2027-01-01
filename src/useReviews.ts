@@ -17,7 +17,7 @@ interface Row { id: string; tool: string; user_id: string; rating: number; name:
 
 const KEY = 'fitai-reviews:';
 const COLUMNS = 'id, tool, user_id, rating, name, text, created_at';
-const LOAD_TIMEOUT_MS = 5000;
+const PAGE_TIMEOUT_MS = 5000;
 const REVIEW_PAGE_SIZE = 500;
 
 function valid(r: unknown): r is Review {
@@ -98,8 +98,6 @@ export function useReviews() {
       return;
     }
     let alive = true;
-    let gaveUp = false;
-    let timer: number | undefined;
     const local = loadLocal(uid);
     setStored(local);
     setRemote(false);
@@ -108,31 +106,36 @@ export function useReviews() {
       try {
         const supabase = await getSupabaseIdle();
         if (!supabase || !alive) return;
-        timer = window.setTimeout(() => { gaveUp = true; if (alive) setLoading(false); }, LOAD_TIMEOUT_MS);
-
         // Use bounded range queries instead of a single 1,000-row request.
+        // Apply a timeout per page so a large review collection can finish paging.
         // The stable secondary ordering makes page boundaries deterministic.
         const remoteRows: Stored[] = [];
-        for (let from = 0; alive && !gaveUp; from += REVIEW_PAGE_SIZE) {
-          const { data, error } = await supabase.from('reviews').select(COLUMNS)
+        for (let from = 0; alive; from += REVIEW_PAGE_SIZE) {
+          let timer: number | undefined;
+          const pageRequest = supabase.from('reviews').select(COLUMNS)
             .order('created_at', { ascending: false })
             .order('id', { ascending: true })
             .range(from, from + REVIEW_PAGE_SIZE - 1);
-          if (error || !data) return;
-          remoteRows.push(...data.map((r) => fromRow(r as Row)));
-          if (data.length < REVIEW_PAGE_SIZE) break;
+          const page = await Promise.race([
+            pageRequest,
+            new Promise<never>((_, reject) => {
+              timer = window.setTimeout(() => reject(new Error('Review page request timed out')), PAGE_TIMEOUT_MS);
+            }),
+          ]).finally(() => window.clearTimeout(timer));
+          if (!alive || page.error || !page.data) return;
+          remoteRows.push(...page.data.map((r) => fromRow(r as Row)));
+          if (page.data.length < REVIEW_PAGE_SIZE) break;
         }
 
-        if (!alive || gaveUp) return;
+        if (!alive) return;
         setStored(mergeReviews(remoteRows, local));
         setRemote(true);
       } catch { /* keep this user's local cache */ }
       finally {
-        window.clearTimeout(timer);
         if (alive) setLoading(false);
       }
     })();
-    return () => { alive = false; window.clearTimeout(timer); };
+    return () => { alive = false; };
   }, [uid]);
 
   const reviews = useMemo<Review[]>(() => stored
