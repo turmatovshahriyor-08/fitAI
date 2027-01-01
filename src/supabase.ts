@@ -132,3 +132,12 @@ export async function resendSignupConfirmation(email: string): Promise<void> {
   const { error } = await sb.auth.resend({ type: 'signup', email: email.trim(), options: { emailRedirectTo } });
   if (error) throw error;
 }
+
+
+/** Set a new password after the user follows a recovery link. */
+export async function updateAccountPassword(password: string): Promise<void> {
+  const sb = await getSupabase();
+  if (!sb) throw new Error('unavailable');
+  const { error } = await sb.auth.updateUser({ password });
+  if (error) throw error;
+}
