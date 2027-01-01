@@ -87,6 +87,9 @@ create index if not exists reviews_tool_created_idx
   on public.reviews (tool, created_at desc);
 create index if not exists reviews_user_created_idx
   on public.reviews (user_id, created_at desc);
+-- Supports the global, stable review feed order used by the paginated client query.
+create index if not exists reviews_created_id_idx
+  on public.reviews (created_at desc, id asc);
 
 -- Account deletion is performed server-side; FK cascades remove owned records.
 create or replace function public.delete_my_account()
