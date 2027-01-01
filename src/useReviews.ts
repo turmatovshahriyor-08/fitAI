@@ -106,10 +106,12 @@ export function useReviews() {
     return () => { alive = false; window.clearTimeout(timer); };
   }, [uid]);
 
-  const reviews = useMemo<Review[]>(() => stored.map((r) => ({
-    id: r.id, tool: r.tool, rating: r.rating, name: r.name, text: r.text, date: r.date,
-    mine: !!uid && r.userId === uid,
-  })), [stored, uid]);
+  const reviews = useMemo<Review[]>(() => stored
+    .filter((r) => !r.local || r.userId === uid)
+    .map((r) => ({
+      id: r.id, tool: r.tool, rating: r.rating, name: r.name, text: r.text, date: r.date,
+      mine: !!uid && r.userId === uid,
+    })), [stored, uid]);
 
   const isMine = (r: Stored, tool: string, owner: string | null) => r.tool === tool && !!owner && r.userId === owner;
 
@@ -146,7 +148,7 @@ export function useReviews() {
     if (remote) {
       try {
         const supabase = await getSupabase();
-        const owner = await currentUserId(false);
+        const owner = await currentUserId();
         if (!supabase || !owner || owner !== uid) return false;
         const { error } = await supabase.from('reviews').delete().eq('tool', tool).eq('user_id', owner);
         if (error) return false;
@@ -166,5 +168,5 @@ export function useReviews() {
     return { avg, count: list.length };
   }, [stored]);
 
-  return { reviews: reviews.filter((r) => !stored.find((x) => x.id === r.id)?.local || stored.find((x) => x.id === r.id)?.userId === uid), save, remove, stats, shared: remote, loading };
+  return { reviews, save, remove, stats, shared: remote, loading };
 }
