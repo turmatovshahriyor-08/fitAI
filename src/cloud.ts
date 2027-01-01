@@ -3,7 +3,7 @@ import { currentUserId, getSupabase } from './supabase';
 /** Client and user id of the signed-in person, or null when unavailable. */
 export async function session() {
   const sb = await getSupabase();
-  const uid = await currentUserId(false);
+  const uid = await currentUserId();
   return sb && uid ? { sb, uid } : null;
 }
 
