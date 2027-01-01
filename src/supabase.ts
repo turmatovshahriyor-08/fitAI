@@ -113,3 +113,22 @@ export async function signInWithApple(): Promise<void> {
   });
   if (error) throw error;
 }
+
+
+/** Send a password-reset email. The redirect must be allow-listed in Supabase Auth URL Configuration. */
+export async function resetPasswordForEmail(email: string): Promise<void> {
+  const sb = await getSupabase();
+  if (!sb) throw new Error('unavailable');
+  const redirectTo = `${window.location.origin}${import.meta.env.BASE_URL}`;
+  const { error } = await sb.auth.resetPasswordForEmail(email.trim(), { redirectTo });
+  if (error) throw error;
+}
+
+/** Resend the email-confirmation link for an account that has not confirmed its address. */
+export async function resendSignupConfirmation(email: string): Promise<void> {
+  const sb = await getSupabase();
+  if (!sb) throw new Error('unavailable');
+  const emailRedirectTo = `${window.location.origin}${import.meta.env.BASE_URL}`;
+  const { error } = await sb.auth.resend({ type: 'signup', email: email.trim(), options: { emailRedirectTo } });
+  if (error) throw error;
+}
