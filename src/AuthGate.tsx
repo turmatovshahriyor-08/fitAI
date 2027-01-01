@@ -7,6 +7,82 @@ type Gate = 'checking' | 'out' | 'in' | 'recovery';
 const RETURN_KEY = 'fitai-return';
 const LANG_LABEL: Record<Lang, string> = { uz: 'O‘zbek', en: 'English', ru: 'Русский' };
 
+const TURNSTILE_SITE_KEY = '0x4AAAAAAHMpkC_Z1ifH3drr';
+
+type TurnstileApi = {
+  render: (container: HTMLElement, options: {
+    sitekey: string;
+    callback: (token: string) => void;
+    'expired-callback'?: () => void;
+    'error-callback'?: () => void;
+    theme?: 'auto' | 'light' | 'dark';
+  }) => string;
+  reset: (widgetId?: string) => void;
+  remove: (widgetId: string) => void;
+};
+
+declare global {
+  interface Window { turnstile?: TurnstileApi; }
+}
+
+/** Cloudflare Turnstile loaded explicitly so the CAPTCHA token can be passed to Supabase Auth. */
+function TurnstileChallenge({ onToken, resetSignal }: { onToken: (token: string) => void; resetSignal: number }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const widgetIdRef = useRef<string | null>(null);
+  const onTokenRef = useRef(onToken);
+  onTokenRef.current = onToken;
+
+  useEffect(() => {
+    let disposed = false;
+    const renderWidget = () => {
+      if (disposed || !window.turnstile || !containerRef.current || widgetIdRef.current) return;
+      widgetIdRef.current = window.turnstile.render(containerRef.current, {
+        sitekey: TURNSTILE_SITE_KEY,
+        callback: token => onTokenRef.current(token),
+        'expired-callback': () => onTokenRef.current(''),
+        'error-callback': () => onTokenRef.current(''),
+        theme: 'auto',
+      });
+    };
+
+    if (window.turnstile) {
+      renderWidget();
+    } else {
+      let script = document.querySelector<HTMLScriptElement>('script[data-fitai-turnstile]');
+      if (!script) {
+        script = document.createElement('script');
+        script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+        script.async = true;
+        script.defer = true;
+        script.dataset.fitaiTurnstile = 'true';
+        document.head.appendChild(script);
+      }
+      script.addEventListener('load', renderWidget);
+      if (window.turnstile) renderWidget();
+      return () => {
+        disposed = true;
+        script?.removeEventListener('load', renderWidget);
+        if (widgetIdRef.current) window.turnstile?.remove(widgetIdRef.current);
+      };
+    }
+
+    return () => {
+      disposed = true;
+      if (widgetIdRef.current) window.turnstile?.remove(widgetIdRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (resetSignal > 0 && widgetIdRef.current && window.turnstile) {
+      onTokenRef.current('');
+      window.turnstile.reset(widgetIdRef.current);
+    }
+  }, [resetSignal]);
+
+  return <div className="flex justify-center py-2"><div ref={containerRef} /></div>;
+}
+
+
 /** Coming back from Google: the address carries the sign-in result. */
 const comingBackFromAuth = () => /access_token=|[?&]code=|type=recovery/.test(window.location.hash + window.location.search);
 
@@ -52,6 +128,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [emailMode, setEmailMode] = useState<'login' | 'signup' | 'reset'>('signup');
   const [emailMessage, setEmailMessage] = useState('');
   const [emailError, setEmailError] = useState('');
+  const [captchaToken, setCaptchaToken] = useState('');
+  const [captchaResetSignal, setCaptchaResetSignal] = useState(0);
   const t = ui[lang];
 
   useEffect(() => {
@@ -102,22 +180,25 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
   const submitEmail = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setBusy(true); setEmailError(''); setEmailMessage('');
+    setEmailError(''); setEmailMessage('');
+    if (!captchaToken) { setEmailError(lang === 'uz' ? 'Avval CAPTCHA tekshiruvini bajaring.' : lang === 'ru' ? 'Сначала пройдите проверку CAPTCHA.' : 'Please complete the CAPTCHA first.'); return; }
+    const token = captchaToken;
+    setBusy(true);
     try {
       if (emailMode === 'reset') {
-        await resetPasswordForEmail(email);
+        await resetPasswordForEmail(email, token);
         setEmailMessage(lang === 'uz' ? 'Parolni tiklash havolasi emailingizga yuborildi.' : lang === 'ru' ? 'Ссылка для сброса пароля отправлена на почту.' : 'Password reset link sent to your email.');
       } else if (emailMode === 'signup') {
-        const hasSession = await signUpWithEmail(email, password);
+        const hasSession = await signUpWithEmail(email, password, token);
         if (hasSession) { stateRef.current = 'in'; setState('in'); }
         else setEmailMessage(lang === 'uz' ? 'Tasdiqlash havolasi emailingizga yuborildi.' : lang === 'ru' ? 'Ссылка подтверждения отправлена на вашу почту.' : 'A confirmation link has been sent to your email.');
       } else {
-        await signInWithEmail(email, password);
+        await signInWithEmail(email, password, token);
         stateRef.current = 'in'; setState('in');
       }
     } catch (error) {
       setEmailError(error instanceof Error ? error.message : t.gateError);
-    } finally { setBusy(false); }
+    } finally { setBusy(false); setCaptchaToken(''); setCaptchaResetSignal(value => value + 1); }
   };
 
   const submitNewPassword = async (event: FormEvent<HTMLFormElement>) => {
@@ -155,7 +236,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
                 <input type="password" autoComplete={emailMode === 'signup' ? 'new-password' : 'current-password'} minLength={8} required={emailMode !== 'reset'} disabled={emailMode === 'reset'} value={password} onChange={e => setPassword(e.target.value)}
                   className="mt-1 min-h-11 w-full rounded-xl border border-zinc-300 bg-white/80 px-3 text-sm text-zinc-900 outline-none focus:ring-2 focus:ring-accent-500 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white" placeholder={lang === 'uz' ? 'Kamida 8 belgi' : lang === 'ru' ? 'Минимум 8 символов' : 'At least 8 characters'} />
               </label>
-              <button type="submit" disabled={!supabaseConfigured || busy}
+                            <TurnstileChallenge onToken={setCaptchaToken} resetSignal={captchaResetSignal} />
+              <button type="submit" disabled={!supabaseConfigured || busy || !captchaToken}
                 className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-accent-600 px-4 text-sm font-semibold text-white transition disabled:opacity-60">
                 {busy ? t.loginBusy : emailMode === 'reset' ? (lang === 'uz' ? 'Tiklash havolasini yuborish' : lang === 'ru' ? 'Отправить ссылку' : 'Send reset link') : emailMode === 'login' ? (lang === 'uz' ? 'Email bilan kirish' : lang === 'ru' ? 'Войти по email' : 'Sign in with email') : (lang === 'uz' ? 'Hisob yaratish' : lang === 'ru' ? 'Создать аккаунт' : 'Create account')}
               </button>
@@ -172,10 +254,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
               className="mt-2 block w-full text-xs text-zinc-500 underline">{lang === 'uz' ? 'Kirishga qaytish' : lang === 'ru' ? 'Назад ко входу' : 'Back to sign in'}</button>}
             {emailMessage && emailMode === 'signup' && <button type="button" onClick={async () => {
               setBusy(true); setEmailError('');
-              try { await resendSignupConfirmation(email); setEmailMessage(lang === 'uz' ? 'Tasdiqlash xati qayta yuborildi.' : lang === 'ru' ? 'Письмо подтверждения отправлено повторно.' : 'Confirmation email resent.'); }
+              if (!captchaToken) { setEmailError(lang === 'uz' ? 'Avval CAPTCHA tekshiruvini bajaring.' : lang === 'ru' ? 'Сначала пройдите проверку CAPTCHA.' : 'Please complete the CAPTCHA first.'); return; }
+              const token = captchaToken;
+              try { await resendSignupConfirmation(email, token); setEmailMessage(lang === 'uz' ? 'Tasdiqlash xati qayta yuborildi.' : lang === 'ru' ? 'Письмо подтверждения отправлено повторно.' : 'Confirmation email resent.'); }
               catch (error) { setEmailError(error instanceof Error ? error.message : t.gateError); }
-              finally { setBusy(false); }
-            }} disabled={busy || !email.trim()} className="mt-2 block w-full text-xs text-accent-600 underline">{lang === 'uz' ? 'Tasdiqlash xatini qayta yuborish' : lang === 'ru' ? 'Отправить письмо повторно' : 'Resend confirmation email'}</button>}
+              finally { setBusy(false); setCaptchaToken(''); setCaptchaResetSignal(value => value + 1); }
+            }} disabled={busy || !email.trim() || !captchaToken} className="mt-2 block w-full text-xs text-accent-600 underline">{lang === 'uz' ? 'Tasdiqlash xatini qayta yuborish' : lang === 'ru' ? 'Отправить письмо повторно' : 'Resend confirmation email'}</button>}
             {(emailError || failed) && <p role="alert" className="mt-3 break-words text-xs text-red-600 dark:text-red-400">{emailError || (!supabaseConfigured ? t.loginUnavailable : t.gateError)}</p>}
             {emailMessage && <p role="status" className="mt-3 text-xs text-emerald-700 dark:text-emerald-400">{emailMessage}</p>}
             <p className="mt-4 text-xs text-zinc-600 dark:text-zinc-400">{t.gateNote}</p>

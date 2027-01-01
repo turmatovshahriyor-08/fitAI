@@ -76,42 +76,42 @@ export async function signInWithGoogle(): Promise<void> {
 }
 
 /** Sign in with an email address and password. */
-export async function signInWithEmail(email: string, password: string): Promise<void> {
+export async function signInWithEmail(email: string, password: string, captchaToken: string): Promise<void> {
   const sb = await getSupabase();
   if (!sb) throw new Error('unavailable');
-  const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
+  const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password, options: { captchaToken } });
   if (error) throw error;
 }
 
 /** Create an account; Supabase may require email confirmation before the first session. */
-export async function signUpWithEmail(email: string, password: string): Promise<boolean> {
+export async function signUpWithEmail(email: string, password: string, captchaToken: string): Promise<boolean> {
   const sb = await getSupabase();
   if (!sb) throw new Error('unavailable');
   const emailRedirectTo = `${window.location.origin}${import.meta.env.BASE_URL}`;
   const { data, error } = await sb.auth.signUp({
     email: email.trim(),
     password,
-    options: { emailRedirectTo },
+    options: { emailRedirectTo, captchaToken },
   });
   if (error) throw error;
   return Boolean(data.session);
 }
 
 /** Send a password-reset email. The redirect must be allow-listed in Supabase Auth URL Configuration. */
-export async function resetPasswordForEmail(email: string): Promise<void> {
+export async function resetPasswordForEmail(email: string, captchaToken: string): Promise<void> {
   const sb = await getSupabase();
   if (!sb) throw new Error('unavailable');
   const redirectTo = `${window.location.origin}${import.meta.env.BASE_URL}`;
-  const { error } = await sb.auth.resetPasswordForEmail(email.trim(), { redirectTo });
+  const { error } = await sb.auth.resetPasswordForEmail(email.trim(), { redirectTo, captchaToken });
   if (error) throw error;
 }
 
 /** Resend the email-confirmation link for an account that has not confirmed its address. */
-export async function resendSignupConfirmation(email: string): Promise<void> {
+export async function resendSignupConfirmation(email: string, captchaToken: string): Promise<void> {
   const sb = await getSupabase();
   if (!sb) throw new Error('unavailable');
   const emailRedirectTo = `${window.location.origin}${import.meta.env.BASE_URL}`;
-  const { error } = await sb.auth.resend({ type: 'signup', email: email.trim(), options: { emailRedirectTo } });
+  const { error } = await sb.auth.resend({ type: 'signup', email: email.trim(), options: { emailRedirectTo, captchaToken } });
   if (error) throw error;
 }
 
