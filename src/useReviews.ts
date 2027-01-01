@@ -31,7 +31,7 @@ function loadLocal(uid: string): Stored[] {
     const raw = localStorage.getItem(KEY + uid);
     const d = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(d)) return [];
-    return d.filter(valid).map((r) => ({ id: r.id, tool: r.tool, rating: r.rating, name: r.name, text: r.text, date: r.date, local: true }));
+    return d.filter(valid).map((r) => ({ id: r.id, tool: r.tool, rating: r.rating, name: r.name, text: r.text, date: r.date, userId: uid, local: true }));
   } catch {
     return [];
   }
@@ -108,10 +108,10 @@ export function useReviews() {
 
   const reviews = useMemo<Review[]>(() => stored.map((r) => ({
     id: r.id, tool: r.tool, rating: r.rating, name: r.name, text: r.text, date: r.date,
-    mine: !!r.local || (!!uid && r.userId === uid),
+    mine: !!uid && r.userId === uid,
   })), [stored, uid]);
 
-  const isMine = (r: Stored, tool: string, owner: string | null) => r.tool === tool && (!!r.local || (!!owner && r.userId === owner));
+  const isMine = (r: Stored, tool: string, owner: string | null) => r.tool === tool && !!owner && r.userId === owner;
 
   const save = useCallback(async (tool: string, rating: number, nameIn: string, textIn: string): Promise<boolean> => {
     const name = nameIn.trim().slice(0, 40);
@@ -120,7 +120,7 @@ export function useReviews() {
     if (remote) {
       try {
         const supabase = await getSupabase();
-        const owner = await currentUserId(false);
+        const owner = await currentUserId();
         if (!supabase || !owner || owner !== uid) return false;
         const { data, error } = await supabase.from('reviews')
           .upsert({ tool, user_id: owner, rating, name, text }, { onConflict: 'tool,user_id' })
@@ -132,7 +132,7 @@ export function useReviews() {
     }
     setStored((prev) => {
       const next: Stored[] = [
-        { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), tool, rating, name, text, date: new Date().toISOString(), local: true },
+        { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), tool, rating, name, text, date: new Date().toISOString(), userId: uid, local: true },
         ...prev.filter((r) => !isMine(r, tool, uid)),
       ];
       persist(uid, next);
@@ -161,10 +161,10 @@ export function useReviews() {
   }, [remote, uid]);
 
   const stats = useCallback((tool: string) => {
-    const list = stored.filter((r) => r.tool === tool);
+    const list = stored.filter((r) => r.tool === tool && (!r.local || r.userId === uid));
     const avg = list.length ? list.reduce((s, r) => s + r.rating, 0) / list.length : 0;
     return { avg, count: list.length };
   }, [stored]);
 
-  return { reviews, save, remove, stats, shared: remote, loading };
+  return { reviews: reviews.filter((r) => !stored.find((x) => x.id === r.id)?.local || stored.find((x) => x.id === r.id)?.userId === uid), save, remove, stats, shared: remote, loading };
 }
