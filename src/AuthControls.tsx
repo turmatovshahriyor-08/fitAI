@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, LogIn, LogOut, Moon, Sun, UserRound, Languages, X } from 'lucide-react';
+import { ChevronDown, LogIn, LogOut, Moon, Sun, UserRound, Languages, X, UserCog } from 'lucide-react';
 import type { User } from '@supabase/supabase-js';
 import { getSupabase, getSupabaseIdle, supabaseConfigured } from './supabase';
 
@@ -43,9 +43,10 @@ interface Props {
   onLangChange: (lang: 'en' | 'ru' | 'uz') => void;
   dark: boolean;
   onToggleTheme: () => void;
+  onOpenAccount: () => void;
 }
 
-export function AuthControls({ t, lang, onLangChange, dark, onToggleTheme }: Props) {
+export function AuthControls({ t, lang, onLangChange, dark, onToggleTheme, onOpenAccount }: Props) {
   const [user, setUser] = useState<Profile | null>(null);
   // 'closing' keeps the menu mounted just long enough to play its exit animation
   const [menu, setMenu] = useState<'closed' | 'open' | 'closing'>('closed');
@@ -194,6 +195,11 @@ export function AuthControls({ t, lang, onLangChange, dark, onToggleTheme }: Pro
               </div>
             </div>
             <div className="my-2 border-t border-black/10 dark:border-white/10" />
+            {user && (
+              <button type="button" role="menuitem" onClick={() => { closeMenu(); onOpenAccount(); }} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-3 text-sm hover:bg-black/5 dark:hover:bg-white/10">
+                <UserCog size={17} /><span>{lang === 'uz' ? 'Mening hisobim' : lang === 'ru' ? 'Мой аккаунт' : 'My account'}</span>
+              </button>
+            )}
             {user ? (
               <button type="button" role="menuitem" onClick={signOut} disabled={busy} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-3 text-sm text-red-600 hover:bg-red-500/10 disabled:opacity-50 dark:text-red-400">
                 <LogOut size={17} /><span>{busy ? t.loginBusy : t.logout}</span>
