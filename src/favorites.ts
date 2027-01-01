@@ -95,7 +95,7 @@ export function useFavorites() {
         ? await sb.from('favorites').upsert({ user_id: uid, tool: name }, { onConflict: 'user_id,tool' })
         : await sb.from('favorites').delete().eq('user_id', uid).eq('tool', name);
       if (result.error) {
-        // Keep the local cache; the next successful sync can reconcile it.
+        // Keep the local cache so the in-session UI does not lose the selection.
         return;
       }
     });
