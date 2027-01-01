@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { getSupabase, getSupabaseIdle, hasStoredLogin, signInWithGoogle, signInWithApple, signInWithEmail, signUpWithEmail, resetPasswordForEmail, resendSignupConfirmation, updateAccountPassword, supabaseConfigured } from './supabase';
+import { getSupabase, getSupabaseIdle, hasStoredLogin, signInWithGoogle, signInWithEmail, signUpWithEmail, resetPasswordForEmail, resendSignupConfirmation, updateAccountPassword, supabaseConfigured } from './supabase';
 import { ui, type Lang } from './data';
 import { initialLang, saveLang } from './lang';
 
@@ -8,7 +8,7 @@ const RETURN_KEY = 'fitai-return';
 const LANG_LABEL: Record<Lang, string> = { uz: 'O‘zbek', en: 'English', ru: 'Русский' };
 
 /** Coming back from Google: the address carries the sign-in result. */
-const comingBackFromGoogle = () => /access_token=|[?&]code=/.test(window.location.hash + window.location.search);
+const comingBackFromAuth = () => /access_token=|[?&]code=|type=recovery/.test(window.location.hash + window.location.search);
 
 function rememberPage() {
   try { sessionStorage.setItem(RETURN_KEY, window.location.pathname + window.location.search); } catch { /* ignore */ }
@@ -41,7 +41,7 @@ function GoogleG() {
  */
 export function AuthGate({ children }: { children: ReactNode }) {
   const [state, setState] = useState<Gate>(() =>
-    !supabaseConfigured ? 'out' : comingBackFromGoogle() ? 'checking' : hasStoredLogin() ? 'in' : 'out');
+    !supabaseConfigured ? 'out' : comingBackFromAuth() ? 'checking' : hasStoredLogin() ? 'in' : 'out');
   const stateRef = useRef<Gate>(state);
   const [lang, setLang] = useState<Lang>(initialLang);
   const [busy, setBusy] = useState(false);
@@ -55,7 +55,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const t = ui[lang];
 
   useEffect(() => {
-    if (stateRef.current === 'out') return; // nothing to watch; the button loads the library when pressed
+    if (stateRef.current === 'out') return; // the button loads the library when pressed; auth callbacks are watched for OAuth and password recovery
     let alive = true;
     let unsubscribe: (() => void) | undefined;
     let timer: number | undefined;
@@ -96,12 +96,6 @@ export function AuthGate({ children }: { children: ReactNode }) {
       setFailed(true);
       setBusy(false);
     }
-  };
-
-  const signInApple = async () => {
-    setBusy(true); setFailed(false); rememberPage();
-    try { await signInWithApple(); }
-    catch { setFailed(true); setBusy(false); }
   };
 
   const submitEmail = async (event: FormEvent<HTMLFormElement>) => {
@@ -148,10 +142,6 @@ export function AuthGate({ children }: { children: ReactNode }) {
             <button type="button" onClick={signIn} disabled={!supabaseConfigured || busy}
               className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-2xl bg-white px-4 text-sm font-semibold text-zinc-800 shadow-md ring-1 ring-black/10 transition active:scale-[0.98] disabled:opacity-60">
               <GoogleG />{busy ? t.loginBusy : t.loginGoogle}
-            </button>
-            <button type="button" onClick={signInApple} disabled={!supabaseConfigured || busy}
-              className="mt-3 inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-2xl bg-black px-4 text-sm font-semibold text-white shadow-md transition active:scale-[0.98] disabled:opacity-60">
-              <span aria-hidden="true" className="text-xl leading-none"></span>{lang === 'uz' ? 'Apple orqali kirish' : lang === 'ru' ? 'Войти через Apple' : 'Continue with Apple'}
             </button>
             <div className="my-5 flex items-center gap-3 text-xs text-zinc-500"><span className="h-px flex-1 bg-current/20" />{lang === 'uz' ? 'YOKI EMAIL ORQALI' : lang === 'ru' ? 'ИЛИ ПО EMAIL' : 'OR WITH EMAIL'}<span className="h-px flex-1 bg-current/20" /></div>
             <form onSubmit={submitEmail} className="space-y-3 text-left">
