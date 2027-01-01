@@ -41,7 +41,7 @@ function GoogleG() {
  */
 export function AuthGate({ children }: { children: ReactNode }) {
   const [state, setState] = useState<Gate>(() =>
-    !supabaseConfigured ? 'out' : comingBackFromAuth() ? 'checking' : hasStoredLogin() ? 'in' : 'out');
+    !supabaseConfigured ? 'out' : comingBackFromAuth() || hasStoredLogin() ? 'checking' : 'out');
   const stateRef = useRef<Gate>(state);
   const [lang, setLang] = useState<Lang>(initialLang);
   const [busy, setBusy] = useState(false);
@@ -80,6 +80,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
         apply(!!session && !session.user.is_anonymous);
       });
       unsubscribe = () => subscription.unsubscribe();
+      const { data: { session } } = await sb.auth.getSession();
+      if (alive && stateRef.current === 'checking') apply(!!session && !session.user.is_anonymous);
     });
     return () => { alive = false; window.clearTimeout(timer); unsubscribe?.(); };
   }, []);
