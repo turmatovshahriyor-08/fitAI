@@ -66,6 +66,7 @@ function mergeReviews(remoteRows: Stored[], localRows: Stored[]): Stored[] {
 /** Shared reviews come from Supabase when it is configured and reachable. */
 export function useReviews() {
   const [stored, setStored] = useState<Stored[]>([]);
+  const [storedForUid, setStoredForUid] = useState<string | null>(null);
   const [uid, setUid] = useState<string | null>(null);
   const [remote, setRemote] = useState(false);
   const [loading, setLoading] = useState(supabaseConfigured);
@@ -93,6 +94,7 @@ export function useReviews() {
   useEffect(() => {
     if (!uid) {
       setStored([]);
+      setStoredForUid(null);
       setRemote(false);
       setLoading(false);
       return;
@@ -100,6 +102,7 @@ export function useReviews() {
     let alive = true;
     const local = loadLocal(uid);
     setStored(local);
+    setStoredForUid(uid);
     setRemote(false);
     setLoading(true);
     (async () => {
@@ -138,7 +141,7 @@ export function useReviews() {
     return () => { alive = false; };
   }, [uid]);
 
-  const reviews = useMemo<Review[]>(() => stored
+  const reviews = useMemo<Review[]>(() => (storedForUid === uid ? stored : [])
     .filter((r) => !r.local || r.userId === uid)
     .map((r) => ({
       id: r.id, tool: r.tool, rating: r.rating, name: r.name, text: r.text, date: r.date,
@@ -197,10 +200,11 @@ export function useReviews() {
   }, [remote, uid]);
 
   const stats = useCallback((tool: string) => {
+    if (storedForUid !== uid) return { avg: 0, count: 0 };
     const list = stored.filter((r) => r.tool === tool && (!r.local || r.userId === uid));
     const avg = list.length ? list.reduce((s, r) => s + r.rating, 0) / list.length : 0;
     return { avg, count: list.length };
-  }, [stored, uid]);
+  }, [stored, storedForUid, uid]);
 
   return { reviews, save, remove, stats, shared: remote, loading };
 }
