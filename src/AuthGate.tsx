@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { getSupabase, getSupabaseIdle, hasStoredLogin, signInWithGoogle, signInWithApple, signInWithEmail, signUpWithEmail, resetPasswordForEmail, resendSignupConfirmation, supabaseConfigured } from './supabase';
+import { getSupabase, getSupabaseIdle, hasStoredLogin, signInWithGoogle, signInWithApple, signInWithEmail, signUpWithEmail, resetPasswordForEmail, resendSignupConfirmation, updateAccountPassword, supabaseConfigured } from './supabase';
 import { ui, type Lang } from './data';
 import { initialLang, saveLang } from './lang';
 
-type Gate = 'checking' | 'out' | 'in';
+type Gate = 'checking' | 'out' | 'in' | 'recovery';
 const RETURN_KEY = 'fitai-return';
 const LANG_LABEL: Record<Lang, string> = { uz: 'O‘zbek', en: 'English', ru: 'Русский' };
 
@@ -48,6 +48,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [failed, setFailed] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [recoveryPassword, setRecoveryPassword] = useState('');
   const [emailMode, setEmailMode] = useState<'login' | 'signup' | 'reset'>('login');
   const [emailMessage, setEmailMessage] = useState('');
   const [emailError, setEmailError] = useState('');
@@ -73,8 +74,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
     (stateRef.current === 'checking' ? getSupabase() : getSupabaseIdle()).then((sb) => {
       if (!alive) return;
       if (!sb) { if (stateRef.current === 'checking') apply(false); return; } // offline with a saved login: stay in
-      const { data: { subscription } } = sb.auth.onAuthStateChange((_event, session) => {
-        if (alive) apply(!!session && !session.user.is_anonymous);
+      const { data: { subscription } } = sb.auth.onAuthStateChange((event, session) => {
+        if (!alive) return;
+        if (event === 'PASSWORD_RECOVERY') { stateRef.current = 'recovery'; setState('recovery'); return; }
+        apply(!!session && !session.user.is_anonymous);
       });
       unsubscribe = () => subscription.unsubscribe();
     });
@@ -116,6 +119,16 @@ export function AuthGate({ children }: { children: ReactNode }) {
         await signInWithEmail(email, password);
         stateRef.current = 'in'; setState('in');
       }
+    } catch (error) {
+      setEmailError(error instanceof Error ? error.message : t.gateError);
+    } finally { setBusy(false); }
+  };
+
+  const submitNewPassword = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); setBusy(true); setEmailError(''); setEmailMessage('');
+    try {
+      await updateAccountPassword(recoveryPassword);
+      stateRef.current = 'in'; setState('in');
     } catch (error) {
       setEmailError(error instanceof Error ? error.message : t.gateError);
     } finally { setBusy(false); }
@@ -175,6 +188,18 @@ export function AuthGate({ children }: { children: ReactNode }) {
             {emailMessage && <p role="status" className="mt-3 text-xs text-emerald-700 dark:text-emerald-400">{emailMessage}</p>}
             <p className="mt-4 text-xs text-zinc-600 dark:text-zinc-400">{t.gateNote}</p>
           </>
+        )}
+        {state === 'recovery' && (
+          <form onSubmit={submitNewPassword} className="mt-5 space-y-3 text-left">
+            <label className="block text-xs font-medium">{lang === 'uz' ? 'Yangi parol' : lang === 'ru' ? 'Новый пароль' : 'New password'}
+              <input type="password" autoComplete="new-password" minLength={8} required value={recoveryPassword} onChange={e => setRecoveryPassword(e.target.value)}
+                className="mt-1 min-h-11 w-full rounded-xl border border-zinc-300 bg-white/80 px-3 text-sm text-zinc-900 outline-none focus:ring-2 focus:ring-accent-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white" placeholder={lang === 'uz' ? 'Kamida 8 belgi' : lang === 'ru' ? 'Минимум 8 символов' : 'At least 8 characters'} />
+            </label>
+            <button type="submit" disabled={busy || !supabaseConfigured} className="min-h-11 w-full rounded-xl bg-accent-600 px-4 text-sm font-semibold text-white disabled:opacity-60">
+              {busy ? t.loginBusy : lang === 'uz' ? 'Yangi parolni saqlash' : lang === 'ru' ? 'Сохранить пароль' : 'Save new password'}
+            </button>
+            {emailError && <p role="alert" className="break-words text-xs text-red-600">{emailError}</p>}
+          </form>
         )}
         <div role="group" aria-label="Language" className="glass mt-6 inline-flex rounded-full p-1">
           {(['uz', 'en', 'ru'] as const).map((l) => (
