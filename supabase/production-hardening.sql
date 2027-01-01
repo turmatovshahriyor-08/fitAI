@@ -73,9 +73,9 @@ create policy "delete own review" on public.reviews
   using (public.is_real_user() and user_id = (select auth.uid()));
 
 -- Explicit grants: RLS remains the authority for row-level access.
-revoke all on public.profiles, public.favorites, public.view_history, public.reviews from anon;
-grant select, insert, update, delete on public.profiles, public.favorites, public.view_history to authenticated;
-grant select, insert, update, delete on public.reviews to authenticated;
+revoke all on public.profiles, public.favorites, public.view_history, public.reviews from anon, public;
+revoke truncate, references, trigger on public.profiles, public.favorites, public.view_history, public.reviews from authenticated;
+grant select, insert, update, delete on public.profiles, public.favorites, public.view_history, public.reviews to authenticated;
 grant usage on schema public to authenticated;
 
 -- Indexes for the account screen, review list and per-user history.

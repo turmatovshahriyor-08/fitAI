@@ -26,16 +26,14 @@ export function getSupabaseIdle(): Promise<SupabaseClient | null> {
   });
 }
 
-/** Existing session's user id; with create=true, signs in anonymously when there is none. */
-export async function currentUserId(create: boolean): Promise<string | null> {
+/** Returns only a real signed-in user's id. Never creates an anonymous account. */
+export async function currentUserId(): Promise<string | null> {
   const sb = await getSupabase();
   if (!sb) return null;
   try {
     const { data } = await sb.auth.getSession();
-    if (data.session) return data.session.user.id;
-    if (!create) return null;
-    const res = await sb.auth.signInAnonymously();
-    return res.data.user?.id ?? null;
+    const user = data.session?.user;
+    return user && !user.is_anonymous ? user.id : null;
   } catch {
     return null;
   }
@@ -70,15 +68,12 @@ export async function signInWithGoogle(): Promise<void> {
   const redirectTo = `${window.location.origin}${import.meta.env.BASE_URL}`;
   const { data: { session } } = await sb.auth.getSession();
   if (session?.user.is_anonymous) {
-    // An old guest session: try to keep its data by linking, else start fresh
-    const { error } = await sb.auth.linkIdentity({ provider: 'google', options: { redirectTo } });
-    if (!error) return;
+    // An old guest session: end it before starting a real account sign-in.
     await sb.auth.signOut();
   }
   const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo } });
   if (error) throw error;
 }
-
 
 /** Sign in with an email address and password. */
 export async function signInWithEmail(email: string, password: string): Promise<void> {
@@ -119,7 +114,6 @@ export async function resendSignupConfirmation(email: string): Promise<void> {
   const { error } = await sb.auth.resend({ type: 'signup', email: email.trim(), options: { emailRedirectTo } });
   if (error) throw error;
 }
-
 
 /** Set a new password after the user follows a recovery link. */
 export async function updateAccountPassword(password: string): Promise<void> {

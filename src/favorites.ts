@@ -1,58 +1,73 @@
 import { useCallback, useEffect, useState } from 'react';
-import { session } from './cloud';
+import { getSupabaseIdle } from './supabase';
 
-const KEY = 'retint-favorites';
-const OWNER = 'fitai-fav-owner'; // whose list is cached here, so one account never inherits another's
+const KEY = 'fitai-favorites:';
 
-function load(): string[] {
+function load(uid: string): string[] {
   try {
-    const d = JSON.parse(localStorage.getItem(KEY) || '[]');
+    const d = JSON.parse(localStorage.getItem(KEY + uid) || '[]');
     return Array.isArray(d) ? d.filter((x) => typeof x === 'string') : [];
   } catch { return []; }
 }
-function store(list: string[]) {
-  try { localStorage.setItem(KEY, JSON.stringify(list)); } catch { /* ignore */ }
+function store(uid: string, list: string[]) {
+  try { localStorage.setItem(KEY + uid, JSON.stringify(list)); } catch { /* ignore */ }
 }
 
-/** Favorites saved to the account (all devices), cached in the browser. */
+/** Favorites are cached per authenticated user and synced to that user's database rows. */
 export function useFavorites() {
-  const [favs, setFavs] = useState<string[]>(load);
+  const [uid, setUid] = useState<string | null>(null);
+  const [favs, setFavs] = useState<string[]>([]);
 
   useEffect(() => {
-    (async () => {
-      const s = await session();
-      if (!s) return;
-      const { data, error } = await s.sb.from('favorites').select('tool');
-      if (error) return; // backend.sql not run yet: stay local
-      let list = data.map((r) => String(r.tool));
-      const owner = localStorage.getItem(OWNER);
-      if (!owner) { // first sign-in on this browser: upload what was saved before
-        const extra = load().filter((t) => !list.includes(t));
-        if (extra.length) {
-          const res = await s.sb.from('favorites').upsert(extra.map((tool) => ({ user_id: s.uid, tool })));
-          if (res.error) return;
-          list = [...list, ...extra];
+    let alive = true;
+    let unsubscribe: (() => void) | undefined;
+    getSupabaseIdle().then((sb) => {
+      if (!sb || !alive) return;
+      sb.auth.getSession().then(({ data }) => {
+        if (alive) {
+          const user = data.session?.user;
+          setUid(user && !user.is_anonymous ? user.id : null);
         }
-      }
-      localStorage.setItem(OWNER, s.uid);
-      store(list);
-      setFavs(list);
-    })().catch(() => { /* offline */ });
+      });
+      const { data: { subscription } } = sb.auth.onAuthStateChange((_event, session) => {
+        const user = session?.user;
+        setUid(user && !user.is_anonymous ? user.id : null);
+      });
+      unsubscribe = () => subscription.unsubscribe();
+    });
+    return () => { alive = false; unsubscribe?.(); };
   }, []);
 
+  useEffect(() => {
+    if (!uid) { setFavs([]); return; }
+    let alive = true;
+    setFavs(load(uid));
+    (async () => {
+      const sb = await getSupabaseIdle();
+      if (!sb || !alive) return;
+      const { data, error } = await sb.from('favorites').select('tool');
+      if (error || !data || !alive) return;
+      const list = [...new Set(data.map((r) => String(r.tool)))];
+      store(uid, list);
+      setFavs(list);
+    })().catch(() => { /* offline: keep this user's own local cache */ });
+    return () => { alive = false; };
+  }, [uid]);
+
   const toggle = useCallback((name: string) => {
+    if (!uid) return;
     setFavs((prev) => {
       const saved = !prev.includes(name);
       const next = saved ? [...prev, name] : prev.filter((n) => n !== name);
-      store(next);
-      void session().then(async (s) => {
-        if (!s) return;
-        if (saved) await s.sb.from('favorites').upsert({ user_id: s.uid, tool: name });
-        else await s.sb.from('favorites').delete().eq('user_id', s.uid).eq('tool', name);
+      store(uid, next);
+      void getSupabaseIdle().then(async (sb) => {
+        if (!sb) return;
+        if (saved) await sb.from('favorites').upsert({ user_id: uid, tool: name });
+        else await sb.from('favorites').delete().eq('user_id', uid).eq('tool', name);
       });
       return next;
     });
-  }, []);
+  }, [uid]);
 
   return { favs, toggle };
 }
