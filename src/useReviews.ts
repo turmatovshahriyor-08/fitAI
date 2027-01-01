@@ -146,7 +146,7 @@ export function useReviews() {
     .map((r) => ({
       id: r.id, tool: r.tool, rating: r.rating, name: r.name, text: r.text, date: r.date,
       mine: !!uid && r.userId === uid,
-    })), [stored, uid]);
+    })), [stored, storedForUid, uid]);
 
   const isMine = (r: Stored, tool: string, owner: string | null) => r.tool === tool && !!owner && r.userId === owner;
 
