@@ -18,12 +18,17 @@ interface Row { id: string; tool: string; user_id: string; rating: number; name:
 const KEY = 'fitai-reviews:';
 const COLUMNS = 'id, tool, user_id, rating, name, text, created_at';
 const LOAD_TIMEOUT_MS = 5000;
+const REVIEW_PAGE_SIZE = 500;
 
 function valid(r: unknown): r is Review {
-  const x = r as Review;
-  return !!x && typeof x.id === 'string' && typeof x.tool === 'string' &&
-    typeof x.rating === 'number' && x.rating >= 1 && x.rating <= 5 &&
-    typeof x.name === 'string' && typeof x.text === 'string' && typeof x.date === 'string';
+  if (!r || typeof r !== 'object' || Array.isArray(r)) return false;
+  const x = r as Partial<Review>;
+  return typeof x.id === 'string' && x.id.length > 0 &&
+    typeof x.tool === 'string' && x.tool.length > 0 && x.tool.length <= 60 &&
+    typeof x.rating === 'number' && Number.isInteger(x.rating) && x.rating >= 1 && x.rating <= 5 &&
+    typeof x.name === 'string' && x.name.length <= 40 &&
+    typeof x.text === 'string' && x.text.length <= 500 &&
+    typeof x.date === 'string' && Number.isFinite(Date.parse(x.date));
 }
 
 function loadLocal(uid: string): Stored[] {
@@ -44,6 +49,19 @@ function persist(uid: string, list: Stored[]) {
 }
 
 const fromRow = (r: Row): Stored => ({ id: r.id, tool: r.tool, rating: r.rating, name: r.name, text: r.text, date: r.created_at, userId: r.user_id });
+
+/** Prefer the authoritative database row when a local cached copy represents the same user's review. */
+function mergeReviews(remoteRows: Stored[], localRows: Stored[]): Stored[] {
+  const seen = new Set(remoteRows.map((r) => `${r.userId ?? ''}\u0000${r.tool}`));
+  const merged = [...remoteRows];
+  for (const row of localRows) {
+    const key = `${row.userId ?? ''}\u0000${row.tool}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(row);
+  }
+  return merged.sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+}
 
 /** Shared reviews come from Supabase when it is configured and reachable. */
 export function useReviews() {
@@ -91,11 +109,22 @@ export function useReviews() {
         const supabase = await getSupabaseIdle();
         if (!supabase || !alive) return;
         timer = window.setTimeout(() => { gaveUp = true; if (alive) setLoading(false); }, LOAD_TIMEOUT_MS);
-        const { data, error } = await supabase.from('reviews').select(COLUMNS)
-          .order('created_at', { ascending: false }).limit(1000);
-        if (error || !data || !alive || gaveUp) return;
-        const combined = [...data.map((r) => fromRow(r as Row)), ...local];
-        setStored(combined);
+
+        // Use bounded range queries instead of a single 1,000-row request.
+        // The stable secondary ordering makes page boundaries deterministic.
+        const remoteRows: Stored[] = [];
+        for (let from = 0; alive && !gaveUp; from += REVIEW_PAGE_SIZE) {
+          const { data, error } = await supabase.from('reviews').select(COLUMNS)
+            .order('created_at', { ascending: false })
+            .order('id', { ascending: true })
+            .range(from, from + REVIEW_PAGE_SIZE - 1);
+          if (error || !data) return;
+          remoteRows.push(...data.map((r) => fromRow(r as Row)));
+          if (data.length < REVIEW_PAGE_SIZE) break;
+        }
+
+        if (!alive || gaveUp) return;
+        setStored(mergeReviews(remoteRows, local));
         setRemote(true);
       } catch { /* keep this user's local cache */ }
       finally {
@@ -116,26 +145,27 @@ export function useReviews() {
   const isMine = (r: Stored, tool: string, owner: string | null) => r.tool === tool && !!owner && r.userId === owner;
 
   const save = useCallback(async (tool: string, rating: number, nameIn: string, textIn: string): Promise<boolean> => {
+    const normalizedTool = tool.trim();
+    if (!uid || !normalizedTool || normalizedTool.length > 60 || !Number.isInteger(rating) || rating < 1 || rating > 5) return false;
     const name = nameIn.trim().slice(0, 40);
     const text = textIn.trim().slice(0, 500);
-    if (!uid) return false;
     if (remote) {
       try {
         const supabase = await getSupabase();
         const owner = await currentUserId();
         if (!supabase || !owner || owner !== uid) return false;
         const { data, error } = await supabase.from('reviews')
-          .upsert({ tool, user_id: owner, rating, name, text }, { onConflict: 'tool,user_id' })
+          .upsert({ tool: normalizedTool, user_id: owner, rating, name, text }, { onConflict: 'tool,user_id' })
           .select(COLUMNS).single();
         if (error || !data) return false;
-        setStored((prev) => [fromRow(data as Row), ...prev.filter((r) => !isMine(r, tool, owner))]);
+        setStored((prev) => [fromRow(data as Row), ...prev.filter((r) => !isMine(r, normalizedTool, owner))]);
         return true;
       } catch { return false; }
     }
     setStored((prev) => {
       const next: Stored[] = [
-        { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), tool, rating, name, text, date: new Date().toISOString(), userId: uid, local: true },
-        ...prev.filter((r) => !isMine(r, tool, uid)),
+        { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), tool: normalizedTool, rating, name, text, date: new Date().toISOString(), userId: uid, local: true },
+        ...prev.filter((r) => !isMine(r, normalizedTool, uid)),
       ];
       persist(uid, next);
       return next;
@@ -144,18 +174,19 @@ export function useReviews() {
   }, [remote, uid]);
 
   const remove = useCallback(async (tool: string): Promise<boolean> => {
-    if (!uid) return false;
+    const normalizedTool = tool.trim();
+    if (!uid || !normalizedTool) return false;
     if (remote) {
       try {
         const supabase = await getSupabase();
         const owner = await currentUserId();
         if (!supabase || !owner || owner !== uid) return false;
-        const { error } = await supabase.from('reviews').delete().eq('tool', tool).eq('user_id', owner);
+        const { error } = await supabase.from('reviews').delete().eq('tool', normalizedTool).eq('user_id', owner);
         if (error) return false;
       } catch { return false; }
     }
     setStored((prev) => {
-      const next = prev.filter((r) => !isMine(r, tool, uid));
+      const next = prev.filter((r) => !isMine(r, normalizedTool, uid));
       persist(uid, next);
       return next;
     });
@@ -166,7 +197,7 @@ export function useReviews() {
     const list = stored.filter((r) => r.tool === tool && (!r.local || r.userId === uid));
     const avg = list.length ? list.reduce((s, r) => s + r.rating, 0) / list.length : 0;
     return { avg, count: list.length };
-  }, [stored]);
+  }, [stored, uid]);
 
   return { reviews, save, remove, stats, shared: remote, loading };
 }
