@@ -310,3 +310,39 @@ button, a, select { touch-action: manipulation; }
 .gate-card { animation: gate-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
 @keyframes gate-in { from { opacity: 0; transform: translateY(14px) scale(0.97); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .gate-card { animation: none; } }
+
+
+/* Responsive finishing touches for small phones and tablet-sized viewports. */
+@media (max-width: 639px) {
+  .gate-card {
+    padding: clamp(0.875rem, 4vw, 1.25rem);
+    min-width: 0;
+  }
+  .gate-card iframe {
+    display: block;
+    max-width: 100%;
+  }
+  .gate-card input,
+  .gate-card button {
+    min-width: 0;
+  }
+  .spotlight-glass {
+    padding: 0.875rem;
+  }
+  .card-lazy {
+    min-width: 0;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  #root > div {
+    max-width: 100%;
+    padding-inline: clamp(1.25rem, 3vw, 2rem);
+  }
+}
+
+@media (max-width: 380px) {
+  .gate-card {
+    padding: 0.875rem;
+  }
+}
