@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, LogIn, LogOut, Moon, Sun, UserRound, Languages, X, UserCog } from 'lucide-react';
+import { ChevronDown, LogIn, LogOut, Moon, Sun, Languages, X, UserCog, Settings } from 'lucide-react';
 import type { User } from '@supabase/supabase-js';
 import { getSupabase, getSupabaseIdle, supabaseConfigured } from './supabase';
 
@@ -140,13 +140,16 @@ export function AuthControls({ t, lang, onLangChange, dark, onToggleTheme, onOpe
   };
 
   const seg = 'min-h-11 rounded-xl px-2 text-sm font-semibold';
+  const settingsLabel = lang === 'uz' ? 'Sozlamalar' : lang === 'ru' ? 'Настройки' : 'Settings';
+  const myAccountLabel = lang === 'uz' ? 'Mening hisobim' : lang === 'ru' ? 'Мой аккаунт' : 'My account';
 
   return (
     <div className="relative">
       <button ref={buttonRef} type="button" onClick={() => (menuOpen ? closeMenu() : openMenu())} aria-haspopup="menu" aria-expanded={menuOpen}
-        aria-label={t.profileMenu} title={user?.name ?? t.profileMenu}
-        className="glass glass-press inline-flex min-h-11 items-center gap-2 rounded-full p-1.5 pr-3">
-        {user ? <Avatar profile={user} /> : <span className="grid h-8 w-8 place-items-center rounded-full bg-accent-600 text-white"><UserRound size={17} /></span>}
+        aria-label={settingsLabel} title={settingsLabel}
+        className="glass glass-press inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold">
+        <Settings size={16} />
+        <span>{settingsLabel}</span>
         <ChevronDown size={15} className={menuOpen ? 'rotate-180 transition-transform' : 'transition-transform'} />
       </button>
 
@@ -158,11 +161,10 @@ export function AuthControls({ t, lang, onLangChange, dark, onToggleTheme, onOpe
           <div ref={panelRef} role="menu" tabIndex={-1} aria-label={t.profileMenu}
             style={anchor ? ({ '--menu-top': `${anchor.top}px`, '--menu-right': `${anchor.right}px` } as CSSProperties) : undefined}
             className={`liquid-pop glass glass-strong fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-[51] max-h-[min(34rem,calc(100dvh-1.5rem))] overflow-y-auto overflow-x-hidden overscroll-contain rounded-3xl p-3 text-left shadow-2xl outline-none sm:inset-x-auto sm:bottom-auto sm:w-80 sm:[right:var(--menu-right)] sm:[top:var(--menu-top)] ${menu === 'closing' ? 'is-closing' : ''}`}>
-            <div className="flex items-center gap-3 px-2 py-2">
-              {user ? <Avatar profile={user} /> : <span className="grid h-10 w-10 place-items-center rounded-full bg-accent-600 text-white"><UserRound size={19} /></span>}
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-100">{user?.name ?? t.guest}</p>
-                <p className="truncate text-xs text-zinc-600 dark:text-zinc-400">{user?.email ?? t.notSignedIn}</p>
+            <div className="flex items-center justify-between px-2 py-2">
+              <div className="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                <Settings size={17} />
+                <span>{settingsLabel}</span>
               </div>
               <button type="button" onClick={closeMenu} aria-label={t.close} className="grid h-10 w-10 place-items-center rounded-full hover:bg-black/5 dark:hover:bg-white/10"><X size={18} /></button>
             </div>
@@ -196,9 +198,14 @@ export function AuthControls({ t, lang, onLangChange, dark, onToggleTheme, onOpe
             </div>
             <div className="my-2 border-t border-black/10 dark:border-white/10" />
             {user && (
-              <button type="button" role="menuitem" onClick={() => { closeMenu(); onOpenAccount(); }} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-3 text-sm hover:bg-black/5 dark:hover:bg-white/10">
-                <UserCog size={17} /><span>{lang === 'uz' ? 'Mening hisobim' : lang === 'ru' ? 'Мой аккаунт' : 'My account'}</span>
-              </button>
+              <div className="mt-2 border-t border-black/10 pt-2 dark:border-white/10">
+                <button type="button" role="menuitem" onClick={() => { closeMenu(); onOpenAccount(); }}
+                  className="flex min-h-12 w-full items-center gap-3 rounded-2xl bg-black/[0.035] px-3 text-sm font-medium hover:bg-black/[0.07] dark:bg-white/[0.04] dark:hover:bg-white/[0.08]">
+                  <UserCog size={17} />
+                  <span className="flex-1 text-left">{myAccountLabel}</span>
+                  <ChevronDown size={14} className="-rotate-90 text-zinc-500" />
+                </button>
+              </div>
             )}
             {user ? (
               <button type="button" role="menuitem" onClick={signOut} disabled={busy} className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-3 text-sm text-red-600 hover:bg-red-500/10 disabled:opacity-50 dark:text-red-400">
