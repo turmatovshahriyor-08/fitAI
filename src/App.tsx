@@ -510,7 +510,7 @@ export default function App() {
       )}
 
       {compareOpen && chosen.length >= 2 && (
-        <CompareDialog items={chosen} stats={stats} t={t} description={describe} escEnabled={!openTool}
+        <CompareDialog items={chosen} lang={lang} stats={stats} t={t} description={describe} escEnabled={!openTool}
           shareUrl={() => window.location.href} priceText={priceText}
           onRemove={toggle} onReviews={openToolDialog} onClose={() => setCompareOpen(false)} />
       )}
