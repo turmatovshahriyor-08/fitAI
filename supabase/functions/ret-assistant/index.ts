@@ -248,7 +248,8 @@ async function handler(request: Request): Promise<Response> {
   };
 
   if (mode === "research") {
-    tools.push({ type: "web_search", search_context_size: "medium" });
+    tools.push({ type: "web_search", search_context_size: "low" });
+    requestPayload.max_tool_calls = 3;
   } else if (mode === "image") {
     tools.push({ type: "image_generation", model: IMAGE_MODEL, action: "generate" });
     requestPayload.tool_choice = { type: "image_generation" };
@@ -272,10 +273,10 @@ async function handler(request: Request): Promise<Response> {
 
   const responseBody: unknown = await providerResponse.json().catch(() => null);
   if (!providerResponse.ok || !isRecord(responseBody)) {
-    const status = providerResponse.status === 429 ? 429 : 502;
+    // Reserve HTTP 429 for the fitAI per-account daily quota checked above.
     return jsonResponse(request, {
-      error: status === 429 ? "AI_PROVIDER_RATE_LIMITED" : "AI_PROVIDER_ERROR",
-    }, status);
+      error: providerResponse.status === 429 ? "AI_PROVIDER_RATE_LIMITED" : "AI_PROVIDER_ERROR",
+    }, 502);
   }
 
   const result = collectOutput(responseBody);
