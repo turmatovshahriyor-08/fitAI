@@ -36,7 +36,7 @@ jobs:
           cache: true
 
       - name: Deno lint
-        run: deno lint supabase/functions/ret-assistant/index.ts
+        run: deno lint --config supabase/functions/ret-assistant/deno.json supabase/functions/ret-assistant/index.ts
 
       - name: Deno typecheck
-        run: deno check --no-lock supabase/functions/ret-assistant/index.ts
+        run: deno check --config supabase/functions/ret-assistant/deno.json --no-lock supabase/functions/ret-assistant/index.ts
