@@ -316,7 +316,6 @@ export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTo
     const frame = window.requestAnimationFrame(() => {
       const list = messageListRef.current;
       if (list) list.scrollTo({ top: list.scrollHeight, behavior: 'auto' });
-      bottomRef.current?.scrollIntoView({ block: 'end', behavior: 'auto' });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [open, messages, sending]);
