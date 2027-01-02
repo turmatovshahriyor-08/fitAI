@@ -422,3 +422,35 @@ button, a, select { touch-action: manipulation; }
   }
 }
 
+
+
+/* RET robot avatar: the arm waves independently after the panel and avatar have entered. */
+.ret-bot-avatar {
+  overflow: visible;
+  cursor: default;
+}
+.ret-bot-svg {
+  display: block;
+  overflow: visible;
+}
+.ret-bot-wave-arm {
+  transform-box: view-box;
+  transform-origin: 34px 27px;
+  animation: ret-robot-wave 1.55s cubic-bezier(0.42, 0, 0.58, 1) 620ms 3;
+}
+.ret-bot-avatar:hover .ret-bot-wave-arm,
+.ret-bot-avatar:focus-visible .ret-bot-wave-arm {
+  animation: ret-robot-wave 1.35s cubic-bezier(0.42, 0, 0.58, 1) 1;
+}
+@keyframes ret-robot-wave {
+  0%, 100% { transform: rotate(0deg); }
+  12%, 36%, 60% { transform: rotate(18deg); }
+  24%, 48%, 72% { transform: rotate(-12deg); }
+  86% { transform: rotate(5deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ret-bot-wave-arm {
+    animation: none !important;
+    transform: none !important;
+  }
+}
