@@ -313,6 +313,7 @@ export default function App() {
 
   return (
     <div className="mx-auto w-full max-w-6xl px-3 pb-36 pt-3 sm:px-5 sm:pb-32 sm:pt-5 lg:px-8">
+      <div className="header-top-glass" aria-hidden="true" />
       <header ref={headerRef} className="glass sticky top-2 z-40 flex min-h-14 flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-2xl px-3 py-2 sm:top-3 sm:rounded-full sm:pl-5 sm:pr-2">
         <div className="flex shrink-0 items-center gap-2" aria-label="fitAI">
           <img src={import.meta.env.BASE_URL + 'fitai-logo.svg'} alt="" className="h-9 w-9 rounded-xl shadow-sm" />
