@@ -1,0 +1,42 @@
+name: RET Edge Function checks
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/functions/ret-assistant/**"
+      - ".github/workflows/ret-edge-check.yml"
+  push:
+    branches: [main]
+    paths:
+      - "supabase/functions/ret-assistant/**"
+      - ".github/workflows/ret-edge-check.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ret-edge-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-edge-function:
+    name: Validate RET Edge Function
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: lts
+          cache: true
+
+      - name: Deno lint
+        run: deno lint supabase/functions/ret-assistant/index.ts
+
+      - name: Deno typecheck
+        run: deno check --no-lock supabase/functions/ret-assistant/index.ts
