@@ -291,15 +291,6 @@ button, a, select { touch-action: manipulation; }
     -webkit-backdrop-filter: blur(14px) saturate(150%);
     backdrop-filter: blur(14px) saturate(150%);
   }
-  /* Keep the spotlight's glass look with a much cheaper blur on touch devices. */
-  .glass.glass-strong.spotlight-glass {
-    -webkit-backdrop-filter: blur(4px) saturate(135%);
-    backdrop-filter: blur(4px) saturate(135%);
-  }
-  .spotlight-glass::before {
-    display: none;
-    animation: none;
-  }
   /* menus and carousel: no blur or 3D in the animation itself */
   .liquid-pop { animation-name: liquid-in-lite; will-change: transform, opacity; }
   .liquid-pop.is-closing { animation-name: liquid-out-lite; }
