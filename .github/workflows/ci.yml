@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, production-backend-hardening, ret-audit-hardening]
+    branches: [main, production-backend-hardening, ret-audit-hardening, ret-auth-readiness]
   workflow_dispatch:
 
 permissions:
