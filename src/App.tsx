@@ -97,7 +97,8 @@ function interpretSearch(query: string) {
   return { q, alternative, freeOnly, cheap, budget, source, category, smart: alternative || freeOnly || cheap || !!budget || (!!source && !!category) };
 }
 
-function matchesSearch(tool: Tool, query: string, lang: Lang, intent = interpretSearch(query)): boolean {
+function matchesSearch(tool: Tool, query: string, lang: Lang): boolean {
+  const intent = interpretSearch(query);
   if (!intent.smart) {
     const q = query.trim().toLowerCase();
     return !q || tool.name.toLowerCase().includes(q) || getToolDescription(tool, lang).toLowerCase().includes(q);
@@ -254,7 +255,7 @@ export default function App() {
       (!onlyTop || x.topRank !== undefined) &&
       (!onlyTrending || trendOrder.includes(x.name)) &&
       (!flags.uz || x.uz) && (!flags.noVpn || x.noVpn) && (!flags.localPay || x.localPay) &&
-      (!query.trim() || matchesSearch(x, query, lang, intent) ||
+      (!query.trim() || matchesSearch(x, query, lang) ||
         (!intent.smart && t[x.category].toLowerCase().includes(query.trim().toLowerCase()))));
     if (intent.alternative || intent.cheap || intent.budget !== undefined) {
       const cost = (tool: Tool) => tool.priceUSD ?? (tool.pricing !== 'paid' ? 0 : Number.POSITIVE_INFINITY);
