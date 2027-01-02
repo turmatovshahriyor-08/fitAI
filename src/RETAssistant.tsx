@@ -284,7 +284,11 @@ export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTo
 
   useEffect(() => {
     if (!uid || hydratedUid !== uid) return;
-    const persistableMessages = messages.slice(-MAX_MESSAGES).map(({ image: _image, ...message }) => message);
+    const persistableMessages = messages.slice(-MAX_MESSAGES).map((message) => {
+      const persistable = { ...message };
+      delete persistable.image;
+      return persistable;
+    });
     const state: SavedState = { messages: persistableMessages, preferences, updatedAt: Date.now() };
     saveState(uid, state);
 
