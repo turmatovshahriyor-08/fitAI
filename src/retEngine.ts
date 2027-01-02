@@ -96,3 +96,7 @@ export function findRETMatches(options: RETMatchOptions): RETMatchResult {
   const needsTask = !alternative && !freeOnly && categories.length === 0 && matches.length === 0;
   return { matches, freeOnly, alternative, needsTask, needsAlternativeTarget };
 }
+
+export function isRETCategory(value: unknown): value is Category {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(categoryTerms, value);
+}
