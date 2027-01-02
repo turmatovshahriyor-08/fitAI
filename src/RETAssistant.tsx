@@ -129,25 +129,41 @@ const copy = {
   thinking: string; sources: string; imageAlt: string;
 }>;
 
+function sanitizeSaved(value: unknown): SavedState {
+  const parsed = value && typeof value === 'object' ? value as Partial<SavedState> : {};
+  const validMessages = Array.isArray(parsed.messages) ? parsed.messages.filter((m): m is Message =>
+    !!m && typeof m.id === 'string' && (m.role === 'ret' || m.role === 'user') &&
+    typeof m.text === 'string' && m.text.length <= 4000 &&
+    (!m.matches || (Array.isArray(m.matches) && m.matches.every((name) => typeof name === 'string')))
+  ).slice(-MAX_MESSAGES) : [];
+  const messages = validMessages.map((message) => ({
+    ...message,
+    image: undefined,
+    sources: Array.isArray(message.sources)
+      ? message.sources.filter((source) => !!source && typeof source.title === 'string' && typeof source.url === 'string' && source.url.startsWith('https://')).slice(0, 8)
+      : undefined,
+  }));
+  const rawPreferences = parsed.preferences && typeof parsed.preferences === 'object' ? parsed.preferences : emptyPreferences;
+  const clean = (v: unknown) => Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string').slice(0, 30))] : [];
+  const cleanCategories = (v: unknown): Category[] => Array.isArray(v) ? [...new Set(v.filter((x): x is Category => isRETCategory(x)))] : [];
+  return {
+    messages,
+    preferences: {
+      likedCategories: cleanCategories(rawPreferences.likedCategories),
+      avoidedCategories: cleanCategories(rawPreferences.avoidedCategories),
+      likedTools: clean(rawPreferences.likedTools),
+      dislikedTools: clean(rawPreferences.dislikedTools),
+    },
+    updatedAt: typeof parsed.updatedAt === 'number' && Number.isFinite(parsed.updatedAt) ? parsed.updatedAt : 0,
+  };
+}
+
 function readSaved(uid: string): SavedState {
   try {
     const raw = localStorage.getItem(STORAGE_PREFIX + uid);
-    if (!raw) return { messages: [], preferences: emptyPreferences };
-    const parsed = JSON.parse(raw) as Partial<SavedState>;
-    const messages = Array.isArray(parsed.messages) ? parsed.messages.filter((m): m is Message =>
-      !!m && typeof m.id === 'string' && (m.role === 'ret' || m.role === 'user') &&
-      typeof m.text === 'string' && m.text.length <= 2000 &&
-      (!m.matches || (Array.isArray(m.matches) && m.matches.every((name) => typeof name === 'string')))
-    ).slice(-MAX_MESSAGES) : [];
-    const p = parsed.preferences && typeof parsed.preferences === 'object' ? parsed.preferences : emptyPreferences;
-    const clean = (v: unknown) => Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string').slice(0, 30))] : [];
-    const cleanCategories = (v: unknown): Category[] => Array.isArray(v) ? [...new Set(v.filter((x): x is Category => isRETCategory(x)))] : [];
-    return { messages, preferences: {
-      likedCategories: cleanCategories(p.likedCategories), avoidedCategories: cleanCategories(p.avoidedCategories),
-      likedTools: clean(p.likedTools), dislikedTools: clean(p.dislikedTools),
-    } };
+    return raw ? sanitizeSaved(JSON.parse(raw)) : { messages: [], preferences: emptyPreferences, updatedAt: 0 };
   } catch {
-    return { messages: [], preferences: emptyPreferences };
+    return { messages: [], preferences: emptyPreferences, updatedAt: 0 };
   }
 }
 
@@ -155,7 +171,24 @@ function saveState(uid: string, state: SavedState) {
   try { localStorage.setItem(STORAGE_PREFIX + uid, JSON.stringify(state)); } catch { /* storage unavailable */ }
 }
 
-export function RETAssistant({ tools, lang, description, onOpenTool, hasCompareSelection = false }: Props) {
+function mentionTools(value: string, tools: Tool[]): string[] {
+  const query = value.toLocaleLowerCase();
+  return tools
+    .filter((tool) => query.includes(tool.name.toLocaleLowerCase()))
+    .sort((a, b) => b.name.length - a.name.length)
+    .map((tool) => tool.name);
+}
+
+const actionMode: Record<string, RETMode> = {
+  research: 'research', prompt: 'prompt', image: 'image', code: 'code', workflow: 'workflow',
+};
+
+const actionIcons: Record<string, typeof Sparkles> = {
+  best: Sparkles, free: Gift, compare: GitCompareArrows, alternative: RefreshCw, study: GraduationCap,
+  research: Sparkles, prompt: Sparkles, image: Sparkles, code: Sparkles, workflow: GitCompareArrows,
+};
+
+export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTools, hasCompareSelection = false }: Props) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
   const [uid, setUid] = useState<string | null>(null);
@@ -163,6 +196,11 @@ export function RETAssistant({ tools, lang, description, onOpenTool, hasCompareS
   const [messages, setMessages] = useState<Message[]>([]);
   const [preferences, setPreferences] = useState<Preferences>(emptyPreferences);
   const [hydratedUid, setHydratedUid] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const [comparePending, setComparePending] = useState(false);
+  const [compareCandidates, setCompareCandidates] = useState<string[]>([]);
+  const messageListRef = useRef<HTMLDivElement>(null);
+  const bottomRef = useRef<HTMLDivElement>(null);
   const t = copy[lang];
   const canInteract = authReady && !!uid && hydratedUid === uid;
 
