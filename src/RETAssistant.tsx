@@ -207,6 +207,7 @@ export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTo
   const [messages, setMessages] = useState<Message[]>([]);
   const [preferences, setPreferences] = useState<Preferences>(emptyPreferences);
   const [hydratedUid, setHydratedUid] = useState<string | null>(null);
+  const [syncReadyUid, setSyncReadyUid] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [comparePending, setComparePending] = useState(false);
   const [compareCandidates, setCompareCandidates] = useState<string[]>([]);
@@ -258,6 +259,7 @@ export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTo
     setInput('');
     setComparePending(false);
     setCompareCandidates([]);
+    setSyncReadyUid(null);
     if (!uid) {
       setMessages([]);
       setPreferences(emptyPreferences);
@@ -268,6 +270,7 @@ export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTo
     const hydrate = async () => {
       const local = readSaved(uid);
       let selected = local;
+      let remoteReadSucceeded = false;
       try {
         const sb = await getSupabase();
         if (sb) {
@@ -275,22 +278,26 @@ export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTo
             .select('messages, preferences, updated_at')
             .eq('user_id', uid)
             .maybeSingle();
-          if (!error && data) {
-            const remote = sanitizeSaved({
-              messages: data.messages,
-              preferences: data.preferences,
-              updatedAt: Date.parse(data.updated_at ?? '') || 0,
-            });
-            selected = local.updatedAt > remote.updatedAt ? local : remote;
+          if (!error) {
+            remoteReadSucceeded = true;
+            if (data) {
+              const remote = sanitizeSaved({
+                messages: data.messages,
+                preferences: data.preferences,
+                updatedAt: Date.parse(data.updated_at ?? '') || 0,
+              });
+              selected = local.updatedAt > remote.updatedAt ? local : remote;
+            }
           }
         }
       } catch {
-        // Keep the local copy available when the sync table is not deployed or the network is offline.
+        // Keep local data available, but do not overwrite server data until a read succeeds.
       }
       if (!active) return;
       setMessages(selected.messages);
       setPreferences(selected.preferences);
       setHydratedUid(uid);
+      setSyncReadyUid(remoteReadSucceeded ? uid : null);
     };
 
     void hydrate();
@@ -306,6 +313,7 @@ export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTo
     });
     const state: SavedState = { messages: persistableMessages, preferences, updatedAt: Date.now() };
     saveState(uid, state);
+    if (syncReadyUid !== uid) return;
 
     const timeout = window.setTimeout(() => {
       void (async () => {
@@ -324,7 +332,7 @@ export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTo
       })();
     }, 700);
     return () => window.clearTimeout(timeout);
-  }, [uid, hydratedUid, messages, preferences]);
+  }, [uid, hydratedUid, syncReadyUid, messages, preferences]);
 
   useEffect(() => {
     if (!open) return;
