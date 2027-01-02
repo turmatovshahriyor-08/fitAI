@@ -337,7 +337,7 @@ export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTo
     setInput('');
 
     const comparisonIntent = actionId === 'compare' || comparePending ||
-      /\\b(compare|comparison|solishtir|solishtirish|taqqosla|сравни|сравнить|сравнение)\\b/i.test(value);
+      /\b(compare|comparison|solishtir|solishtirish|taqqosla|сравни|сравнить|сравнение)\b/i.test(value);
     if (comparisonIntent) {
       const mentioned = mentionTools(value, tools);
       const combined = [...new Set([...compareCandidates, ...mentioned])].slice(0, 4);
@@ -399,7 +399,7 @@ export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTo
       addMessage({
         id: `r-${Date.now()}`,
         role: 'ret',
-        text: local.matches.length ? `${response}\\n\\n${t.aiUnavailable}` : t.aiUnavailable,
+        text: local.matches.length ? `${response}\n\n${t.aiUnavailable}` : t.aiUnavailable,
         matches: local.matches.map((tool) => tool.name),
       });
       console.warn('RET AI request failed:', error);
@@ -463,11 +463,13 @@ export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTo
             <button type="button" onClick={clear} aria-label={t.clear} title={t.clear} className="glass-press rounded-full p-2"><RefreshCw size={15} /></button>
             <button type="button" onClick={() => setOpen(false)} aria-label={t.close} className="glass-press rounded-full p-2"><X size={17} /></button>
           </header>
-          <div className="flex-1 space-y-3 overflow-y-auto p-3" aria-live="polite">
+          <div ref={messageListRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain touch-pan-y p-3" aria-live="polite" style={{ overscrollBehaviorY: "contain", WebkitOverflowScrolling: "touch" }}>
             <div className="max-w-[90%] rounded-2xl rounded-tl-md bg-black/5 p-3 text-sm dark:bg-white/10">{t.welcome}</div>
             {resolvedMessages.map((message) => (
               <div key={message.id} className={message.role === 'user' ? 'ml-auto max-w-[90%]' : 'max-w-[97%]'}>
-                <div className={`rounded-2xl p-3 text-sm ${message.role === 'user' ? 'bg-violet-600 text-white' : 'bg-black/5 dark:bg-white/10'}`}>{message.text}</div>
+                <div className={`whitespace-pre-wrap break-words rounded-2xl p-3 text-sm ${message.role === 'user' ? 'bg-violet-600 text-white' : 'bg-black/5 dark:bg-white/10'}`}>{message.text}</div>
+                {message.image && <img src={message.image} alt={t.imageAlt} loading="lazy" className="mt-2 max-h-80 w-full rounded-2xl object-contain" />}
+                {message.sources && message.sources.length > 0 && <div className="mt-2 space-y-1 text-xs"><p className="font-semibold text-zinc-500">{t.sources}</p>{message.sources.map((source) => <a key={source.url} href={source.url} target="_blank" rel="noopener noreferrer" className="block break-all text-accent-600 underline dark:text-accent-300">{source.title || source.url}</a>)}</div>}
                 {message.matches && message.matches.length > 0 && (
                   <div className="mt-2 space-y-2">
                     {message.matches.map((name) => {
@@ -492,10 +494,12 @@ export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTo
                 )}
               </div>
             ))}
+            {sending && <div className="max-w-[90%] rounded-2xl rounded-tl-md bg-black/5 p-3 text-sm text-zinc-600 dark:bg-white/10 dark:text-zinc-300">{t.thinking}</div>}
+            <div ref={bottomRef} aria-hidden="true" className="h-px w-full" />
             {resolvedMessages.length === 0 && (
               <div className="space-y-2">
                 <p className="px-1 text-xs text-zinc-500">{t.empty}</p>
-                <p className="px-1 text-xs text-zinc-500">{uid ? t.preferenceHint : t.signedOut}</p>
+                <p className="px-1 text-xs text-zinc-500">{uid ? t.syncInfo : t.signedOut}</p>
                 <p className="px-1 text-xs font-medium text-zinc-500">{t.quick}</p>
 
               </div>
@@ -503,10 +507,10 @@ export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTo
           </div>
           <div className="border-t border-black/10 px-3 pt-2 dark:border-white/10">
             <p className="mb-2 text-[11px] font-medium text-zinc-500">{t.quick}</p>
-            <div className="flex gap-2 overflow-x-auto pb-2">
-              {t.actions.map((action, index) => {
-                const Icon = [Sparkles, Gift, GitCompareArrows, RefreshCw, GraduationCap][index];
-                return <button key={action.id} type="button" disabled={!canInteract} onClick={() => reply(action.prompt, action.id)}
+            <div className="flex gap-2 overflow-x-auto overscroll-x-contain pb-2">
+              {t.actions.map((action) => {
+                const Icon = actionIcons[action.id] ?? Sparkles;
+                return <button key={action.id} type="button" disabled={!canInteract || sending} onClick={() => void reply(action.prompt, action.id)}
                   className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-black/10 px-3 py-2 text-xs transition-colors hover:bg-violet-500/10 disabled:cursor-wait disabled:opacity-50 dark:border-white/10">
                   <Icon size={13} className="text-violet-500" />{action.label}
                 </button>;
@@ -515,8 +519,8 @@ export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTo
           </div>
           <form className="flex min-w-0 items-center gap-2 border-t border-black/10 p-3 dark:border-white/10" onSubmit={(event) => { event.preventDefault(); send(); }}>
             <input value={input} onChange={(event) => setInput(event.target.value)} placeholder={t.placeholder}
-              disabled={!authReady || !uid} className="min-h-11 min-w-0 flex-1 rounded-full bg-black/5 px-4 py-3 text-sm outline-none disabled:opacity-60 dark:bg-white/10" />
-            <button type="submit" disabled={!canInteract || !input.trim()} aria-label={t.send}
+              disabled={!authReady || !uid || sending} className="min-h-11 min-w-0 flex-1 rounded-full bg-black/5 px-4 py-3 text-sm outline-none disabled:opacity-60 dark:bg-white/10" />
+            <button type="submit" disabled={!canInteract || sending || !input.trim()} aria-label={t.send}
               className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-violet-600 text-white disabled:opacity-40"><Send size={16} /></button>
           </form>
         </section>
