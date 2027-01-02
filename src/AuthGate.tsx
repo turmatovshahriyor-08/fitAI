@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { getSupabase, getSupabaseIdle, hasStoredLogin, signInWithGoogle, signInWithEmail, signUpWithEmail, resetPasswordForEmail, resendSignupConfirmation, updateAccountPassword, supabaseConfigured } from './supabase';
+import { getSupabase, getSupabaseIdle, hasStoredLogin, signInWithGoogle, signInWithApple, signInWithEmail, signUpWithEmail, resetPasswordForEmail, resendSignupConfirmation, updateAccountPassword, supabaseConfigured } from './supabase';
 import { ui, type Lang } from './data';
 import { initialLang, saveLang } from './lang';
 
@@ -83,7 +83,7 @@ function TurnstileChallenge({ onToken, resetSignal }: { onToken: (token: string)
 }
 
 
-/** Coming back from Google: the address carries the sign-in result. */
+/** Coming back from an OAuth sign-in: the address carries the result. */
 const comingBackFromAuth = () => /access_token=|[?&]code=|type=recovery/.test(window.location.hash + window.location.search);
 
 function rememberPage() {
@@ -110,8 +110,16 @@ function GoogleG() {
   );
 }
 
+function AppleMark() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M16.365 1.43c0 1.14-.416 2.26-1.252 3.15-.84.97-2.214 1.71-3.42 1.61-.15-1.09.42-2.29 1.2-3.17.86-.95 2.34-1.64 3.47-1.59zm4.42 16.15c-.63 1.4-.94 2.03-1.76 3.28-1.14 1.73-2.75 3.9-4.75 3.92-1.77.02-2.23-.79-3.29-.79-1.53 0-2.01.77-3.28.82-1.31.05-2.3-1.32-3.14-2.55-1.71-2.46-3.02-6.97-1.26-10.01.88-1.52 2.44-2.48 4.13-2.51 1.29-.02 2.5.88 3.29.88.79 0 2.26-1.09 3.81-.93.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.27-2.14 3.78.03 3 2.63 4 2.66 4.01-.02.07-.42 1.44-1.37 2.85M13 3.5c.71-.85 1.87-1.5 2.86-1.5.13 1.17-.34 2.34-1.03 3.2-.69.86-1.81 1.53-2.9 1.44-.15-1.15.4-2.34 1.07-3.14Z" />
+    </svg>
+  );
+}
+
 /**
- * Nothing of the site is drawn until the visitor is signed in with Google.
+ * Nothing of the site is drawn until the visitor is signed in with Apple, Google or email.
  * A saved sign-in is recognised straight from localStorage, so returning visitors see no delay;
  * the library is only loaded to confirm it in the background (or when someone presses the button).
  */
@@ -166,17 +174,20 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
   const pickLang = (l: Lang) => { setLang(l); saveLang(l); document.documentElement.lang = l; };
 
-  const signIn = async () => {
+  const signInWithProvider = async (provider: 'google' | 'apple') => {
     setBusy(true);
     setFailed(false);
     rememberPage();
     try {
-      await signInWithGoogle(); // the browser now leaves for Google
+      if (provider === 'apple') await signInWithApple();
+      else await signInWithGoogle(); // the browser now leaves for Google
     } catch {
       setFailed(true);
       setBusy(false);
     }
   };
+  const signIn = () => signInWithProvider('google');
+  const signInApple = () => signInWithProvider('apple');
 
   const submitEmail = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -225,6 +236,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
             <button type="button" onClick={signIn} disabled={!supabaseConfigured || busy}
               className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-2xl bg-white px-4 text-sm font-semibold text-zinc-800 shadow-md ring-1 ring-black/10 transition active:scale-[0.98] disabled:opacity-60">
               <GoogleG />{busy ? t.loginBusy : t.loginGoogle}
+            </button>
+            <button type="button" onClick={signInApple} disabled={!supabaseConfigured || busy}
+              className="mt-3 inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-2xl bg-black px-4 text-sm font-semibold text-white shadow-md ring-1 ring-black/10 transition active:scale-[0.98] disabled:opacity-60">
+              <AppleMark />{busy ? t.loginBusy : t.loginApple}
             </button>
             <div className="my-5 flex items-center gap-3 text-xs text-zinc-500"><span className="h-px flex-1 bg-current/20" />{lang === 'uz' ? 'YOKI EMAIL ORQALI' : lang === 'ru' ? 'ИЛИ ПО EMAIL' : 'OR WITH EMAIL'}<span className="h-px flex-1 bg-current/20" /></div>
             <form onSubmit={submitEmail} className="space-y-3 text-left">
