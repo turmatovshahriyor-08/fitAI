@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pause, Play } from 'lucide-react';
 import { fmtUsd, type Tool } from './data';
 import { Stars } from './Reviews';
 import { ToolLogo } from './ToolLogo';
@@ -80,7 +79,6 @@ export function TopSpotlight({ tools, t, describe, stats, onOpen }: Props) {
   const [prev, setPrev] = useState<number | null>(null);
   const [hold, setHold] = useState(false); // pointer on the card, or keyboard focus inside it
   const [near, setNear] = useState(false); // pointer close to the card
-  const [userPaused, setUserPaused] = useState(false);
   const [onScreen, setOnScreen] = useState(true); // off-screen or background tabs never run the timer
   const [tabHidden, setTabHidden] = useState(() => document.hidden);
   const indexRef = useRef(0);
@@ -137,7 +135,7 @@ export function TopSpotlight({ tools, t, describe, stats, onOpen }: Props) {
     return () => { document.removeEventListener('visibilitychange', onVisibility); observer?.disconnect(); };
   }, []);
 
-  const stopped = reduce || userPaused || hold || near || !onScreen || tabHidden;
+  const stopped = reduce || hold || near || !onScreen || tabHidden;
   useEffect(() => {
     if (stopped || count < 2) return;
     const id = window.setTimeout(() => go((indexRef.current + 1) % count), INTERVAL);
@@ -147,7 +145,6 @@ export function TopSpotlight({ tools, t, describe, stats, onOpen }: Props) {
   if (!count) return null;
   const current = tools[index];
   const leaving = !reduce && prev !== null ? tools[prev] : null;
-  const paused = userPaused || reduce;
 
   return (
     <section ref={sectionRef} aria-roledescription="carousel" aria-label={t.spotlight}
@@ -167,13 +164,6 @@ export function TopSpotlight({ tools, t, describe, stats, onOpen }: Props) {
             </button>
           ))}
         </div>
-        {!reduce && (
-          <button type="button" onClick={() => setUserPaused((v) => !v)} aria-pressed={paused}
-            aria-label={paused ? t.playRotation : t.pauseRotation}
-            className="glass glass-press grid h-8 w-8 place-items-center rounded-full">
-            {paused ? <Play size={14} /> : <Pause size={14} />}
-          </button>
-        )}
       </div>
     </section>
   );
