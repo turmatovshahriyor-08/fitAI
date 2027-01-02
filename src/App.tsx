@@ -325,7 +325,7 @@ export default function App() {
   };
 
   const chip = (active: boolean) =>
-    `glass-press rounded-full px-4 py-1.5 text-sm ${active ? 'glass-active text-white' : 'glass text-zinc-800 dark:text-zinc-100'}`;
+    `glass-press min-h-10 rounded-full px-4 py-1.5 text-sm ${active ? 'glass-active text-white' : 'glass text-zinc-800 dark:text-zinc-100'}`;
   const issueUrl = `https://github.com/turmatovshahriyor-08/fitAI/issues/new?title=${encodeURIComponent('Tool suggestion: ')}&body=${encodeURIComponent('Name:\nWebsite:\nCategory:\nPricing (free / freemium / paid):\nWhy it should be listed:\n')}`;
 
   return (
@@ -415,18 +415,18 @@ export default function App() {
         <p className="glass mt-10 rounded-3xl p-8 text-center text-zinc-700 dark:text-zinc-300">{onlyTrending && trendOrder.length === 0 ? t.trendingNone : t.empty}</p>
       ) : (
         <>
-        <ul className="mt-5 grid grid-cols-1 gap-3 sm:mt-6 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
+        <ul className="mt-5 grid grid-cols-1 gap-3 sm:mt-6 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
           {visible.map((x) => {
             const on = picked.includes(x.name);
             const s = ratingStats.get(x.name) ?? { avg: 0, count: 0 };
             const fav = favs.includes(x.name);
             return (
-              <li key={x.name} className={`card-lazy glass flex flex-col rounded-3xl p-5 ${on ? 'ring-2 ring-accent-400' : ''}`}>
-                <div className="flex items-start justify-between gap-2">
-                  <h2 className="flex items-center gap-2 text-lg font-semibold">
+              <li key={x.name} className={`card-lazy glass flex min-w-0 flex-col rounded-3xl p-4 sm:p-5 ${on ? 'ring-2 ring-accent-400' : ''}`}>
+                <div className="flex min-w-0 items-start justify-between gap-2">
+                  <h2 className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 break-words text-lg font-semibold">
                     {onlyTrending && <span className={`grid h-6 min-w-6 place-items-center rounded-full px-1.5 text-xs font-bold ${rankStyle(trendOrder.indexOf(x.name) + 1)}`} title={`#${trendOrder.indexOf(x.name) + 1}`}>#{trendOrder.indexOf(x.name) + 1}</span>}
                     {onlyTop && x.topRank !== undefined && <span className="grid h-6 min-w-6 place-items-center rounded-full bg-amber-400/30 px-1.5 text-xs font-bold text-amber-900 dark:text-amber-200" title={`Top ${x.topRank}`}>#{x.topRank}</span>}
-                    {x.name}
+                    <span className="min-w-0 [overflow-wrap:anywhere]">{x.name}</span>
                   </h2>
                   <div className="flex items-center gap-1">
                     <span className="rounded-full bg-white/50 px-2.5 py-0.5 text-xs text-accent-800 dark:bg-white/10 dark:text-accent-200">{t[x.pricing]}</span>
@@ -488,7 +488,7 @@ export default function App() {
 
       {account && <AccountDialog lang={lang} onClose={() => setAccount(false)} onOpen={(n) => { setAccount(false); openToolDialog(n); }} />}
 
-      <RETAssistant tools={tools} lang={lang} description={describe} onOpenTool={openToolDialog} />
+      <RETAssistant tools={tools} lang={lang} description={describe} onOpenTool={openToolDialog} hasCompareSelection={picked.length > 0} />
 
       <footer className="mt-12 space-y-2 text-xs text-zinc-600 dark:text-zinc-400">
         <p>{t.priceNote}</p>
@@ -527,9 +527,9 @@ export default function App() {
             {picked.length < 2 && <li className="self-center text-xs text-zinc-600 dark:text-zinc-400">{t.pick}</li>}
           </ul>
           <span className="hidden text-xs text-zinc-600 dark:text-zinc-400 sm:inline">{picked.length}/{MAX_COMPARE} {t.selected}</span>
-          <div className="flex w-full items-center justify-end gap-2 sm:w-auto"><span className="mr-auto text-xs text-zinc-600 dark:text-zinc-400 sm:hidden">{picked.length}/{MAX_COMPARE} {t.selected}</span><button onClick={() => setPicked([])} className="glass glass-press rounded-full px-3.5 py-2 text-sm">{t.clear}</button>
+          <div className="flex w-full items-center justify-end gap-2 sm:w-auto"><span className="mr-auto text-xs text-zinc-600 dark:text-zinc-400 sm:hidden">{picked.length}/{MAX_COMPARE} {t.selected}</span><button onClick={() => setPicked([])} className="glass glass-press min-h-10 rounded-full px-3.5 py-2 text-sm">{t.clear}</button>
           <button onClick={() => setCompareOpen(true)} disabled={picked.length < 2}
-            className="glass-active glass-press rounded-full px-4 py-1.5 text-sm text-white disabled:opacity-50">
+            className="glass-active glass-press min-h-10 rounded-full px-4 py-1.5 text-sm text-white disabled:opacity-50">
             {t.compareNow} ({picked.length})
           </button></div>
         </aside>
