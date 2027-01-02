@@ -402,6 +402,10 @@ export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTo
         image: result.imageData,
       });
     } catch (error) {
+      const status = typeof error === 'object' && error !== null && 'context' in error && error.context instanceof Response
+        ? error.context.status
+        : undefined;
+      const notice = status === 429 ? t.dailyLimit : t.aiUnavailable;
       const local = findRETMatches({ query: value, actionId, tools, description, preferences });
       const response = local.needsAlternativeTarget ? t.askAlternative
         : local.needsTask ? t.askTask
@@ -409,7 +413,7 @@ export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTo
       addMessage({
         id: `r-${Date.now()}`,
         role: 'ret',
-        text: local.matches.length ? `${response}\n\n${t.aiUnavailable}` : t.aiUnavailable,
+        text: local.matches.length ? `${response}\n\n${notice}` : notice,
         matches: local.matches.map((tool) => tool.name),
       });
       console.warn('RET AI request failed:', error);
