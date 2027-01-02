@@ -75,6 +75,26 @@ export async function signInWithGoogle(): Promise<void> {
   if (error) throw error;
 }
 
+
+
+/** Starts Apple OAuth in the browser. Supabase redirects back to the current fitAI page. */
+export async function signInWithApple(): Promise<void> {
+  const sb = await getSupabase();
+  if (!sb) throw new Error('unavailable');
+  const redirectTo = `${window.location.origin}${import.meta.env.BASE_URL}`;
+  const { data: { session } } = await sb.auth.getSession();
+  if (session?.user.is_anonymous) {
+    // Match the existing Google flow: do not silently replace a guest account with a new identity.
+    const { error: signOutError } = await sb.auth.signOut();
+    if (signOutError) throw signOutError;
+  }
+  const { error } = await sb.auth.signInWithOAuth({
+    provider: 'apple',
+    options: { redirectTo, scopes: 'email' },
+  });
+  if (error) throw error;
+}
+
 /** Sign in with an email address and password. */
 export async function signInWithEmail(email: string, password: string, captchaToken: string): Promise<void> {
   const sb = await getSupabase();
