@@ -29,7 +29,7 @@ const categoryTerms: Record<Category, string[]> = {
   coding: ['coding', 'code', 'programming', 'kod', 'dasturlash', 'программирование', 'код', 'website', 'web'],
   video: ['video', 'ролик', 'видео', 'montaj', 'монтаж'],
   audio: ['audio', 'voice', 'sound', 'ovoz', 'голос', 'звук', 'music', 'музыка', 'musiqa'],
-  productivity: ['productivity', 'ish', 'office', 'производительность', 'офис', 'document'],
+  productivity: ['productivity', 'office', 'производительность', 'офис', 'document', 'ish jarayonlari'],
   writing: ['writing', 'write', 'yozish', 'matn', 'писать', 'текст', 'essay', 'esse'],
   research: ['research', 'tadqiqot', 'izlanish', 'поиск', 'исследование'],
   design: ['design', 'dizayn', 'дизайн', 'ui', 'ux', 'interface'],
@@ -40,7 +40,7 @@ const categoryTerms: Record<Category, string[]> = {
   translation: ['translation', 'translate', 'tarjima', 'перевод'],
   cybersecurity: ['cybersecurity', 'security', 'kiberxavfsizlik', 'кибербезопасность', 'pentest'],
   presentation: ['presentation', 'slides', 'taqdimot', 'презентация', 'слайды'],
-  '3d': ['3d', 'three dimensional', '3д', 'трёхмерный', 'model'],
+  '3d': ['3d', 'three dimensional', '3д', 'трёхмерный', '3d model', '3d modelling', '3d modeling'],
   business: ['business', 'biznes', 'бизнес'],
 };
 
