@@ -89,7 +89,7 @@ const copy = {
     why: 'Why recommended', free: 'Free', freemium: 'Free + paid', paid: 'Paid',
   },
 } satisfies Record<Lang, {
-  title: string; online: string; connecting: string; welcome: placeholder: string; send: string; empty: string;
+  title: string; online: string; connecting: string; welcome: string; placeholder: string; send: string; empty: string;
   found: string; none: string; open: string; close: string; quick: string;
   actions: { id: string; label: string; prompt: string }[]; helpful: string; notHelpful: string;
   thanks: string; feedbackSaved: string; preferenceHint: string; compareHint: string;
