@@ -231,45 +231,187 @@ export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTo
   }, []);
 
   useEffect(() => {
+    let active = true;
     if (!uid) {
       setMessages([]);
       setPreferences(emptyPreferences);
       setHydratedUid(null);
       return;
     }
-    const saved = readSaved(uid);
-    setMessages(saved.messages);
-    setPreferences(saved.preferences);
-    setHydratedUid(uid);
+
+    const hydrate = async () => {
+      const local = readSaved(uid);
+      let selected = local;
+      try {
+        const sb = await getSupabase();
+        if (sb) {
+          const { data, error } = await sb.from('ret_memory')
+            .select('messages, preferences, updated_at')
+            .eq('user_id', uid)
+            .maybeSingle();
+          if (!error && data) {
+            const remote = sanitizeSaved({
+              messages: data.messages,
+              preferences: data.preferences,
+              updatedAt: Date.parse(data.updated_at ?? '') || 0,
+            });
+            selected = local.updatedAt > remote.updatedAt ? local : remote;
+          }
+        }
+      } catch {
+        // Keep the local copy available when the sync table is not deployed or the network is offline.
+      }
+      if (!active) return;
+      setMessages(selected.messages);
+      setPreferences(selected.preferences);
+      setHydratedUid(uid);
+    };
+
+    void hydrate();
+    return () => { active = false; };
   }, [uid]);
 
   useEffect(() => {
-    if (uid && hydratedUid === uid) saveState(uid, { messages: messages.slice(-MAX_MESSAGES), preferences });
+    if (!uid || hydratedUid !== uid) return;
+    const persistableMessages = messages.slice(-MAX_MESSAGES).map(({ image: _image, ...message }) => message);
+    const state: SavedState = { messages: persistableMessages, preferences, updatedAt: Date.now() };
+    saveState(uid, state);
+
+    const timeout = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const sb = await getSupabase();
+          if (!sb) return;
+          await sb.from('ret_memory').upsert({
+            user_id: uid,
+            messages: persistableMessages,
+            preferences,
+            updated_at: new Date(state.updatedAt).toISOString(),
+          }, { onConflict: 'user_id' });
+        } catch {
+          // Local storage remains the fallback; the next change retries account sync.
+        }
+      })();
+    }, 700);
+    return () => window.clearTimeout(timeout);
   }, [uid, hydratedUid, messages, preferences]);
+
+  useEffect(() => {
+    if (!open) return;
+    const previousBodyOverflow = document.body.style.overflow;
+    const previousRootOverflow = document.documentElement.style.overflow;
+    const previousBodyOverscroll = document.body.style.overscrollBehavior;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overscrollBehavior = 'none';
+    return () => {
+      document.body.style.overflow = previousBodyOverflow;
+      document.documentElement.style.overflow = previousRootOverflow;
+      document.body.style.overscrollBehavior = previousBodyOverscroll;
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const frame = window.requestAnimationFrame(() => {
+      const list = messageListRef.current;
+      if (list) list.scrollTo({ top: list.scrollHeight, behavior: 'auto' });
+      bottomRef.current?.scrollIntoView({ block: 'end', behavior: 'auto' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [open, messages, sending]);
 
   const addMessage = useCallback((message: Message) => {
     setMessages((current) => [...current, message].slice(-MAX_MESSAGES));
   }, []);
 
-  const reply = (value: string, actionId?: string) => {
-    if (!canInteract) return;
-    const result = findRETMatches({ query: value, actionId, tools, description, preferences });
-    const compare = actionId === 'compare';
-    const response = compare
-      ? t.compareHint
-      : result.needsAlternativeTarget ? t.askAlternative
-      : result.needsTask ? t.askTask
-      : matchesResponse(result.matches, t, result.freeOnly, result.alternative);
-    const matches = compare ? [] : result.matches.map((tool) => tool.name);
-    addMessage({ id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, role: 'user', text: value });
-    addMessage({ id: `r-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, role: 'ret', text: response, matches });
+  const reply = async (value: string, actionId?: string) => {
+    if (!canInteract || sending) return;
+
+    const userMessage: Message = {
+      id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      role: 'user',
+      text: value,
+    };
+    addMessage(userMessage);
     setInput('');
+
+    const comparisonIntent = actionId === 'compare' || comparePending ||
+      /\\b(compare|comparison|solishtir|solishtirish|taqqosla|сравни|сравнить|сравнение)\\b/i.test(value);
+    if (comparisonIntent) {
+      const mentioned = mentionTools(value, tools);
+      const combined = [...new Set([...compareCandidates, ...mentioned])].slice(0, 4);
+      setCompareCandidates(combined);
+      setComparePending(true);
+      if (combined.length >= 2) {
+        onCompareTools(combined);
+        setCompareCandidates([]);
+        setComparePending(false);
+        addMessage({ id: `r-${Date.now()}`, role: 'ret', text: t.compareOpened });
+      } else {
+        addMessage({
+          id: `r-${Date.now()}`,
+          role: 'ret',
+          text: combined.length === 1 ? `${combined[0]}. ${t.compareNeedMore}` : t.compareAsk,
+        });
+      }
+      return;
+    }
+
+    setSending(true);
+    const mode: RETMode = actionMode[actionId ?? ''] ?? 'chat';
+    try {
+      const sb = await getSupabase();
+      if (!sb) throw new Error('RET backend is unavailable.');
+      const catalog = tools.slice(0, 160).map((tool) => ({
+        name: tool.name,
+        category: tool.category,
+        pricing: tool.pricing,
+        description: description(tool).slice(0, 240),
+        url: tool.url,
+        priceUSD: tool.priceUSD ?? null,
+      }));
+      const history = [
+        ...messages.slice(-14).map((message) => ({
+          role: message.role === 'ret' ? 'assistant' : 'user',
+          content: message.text,
+        })),
+        { role: 'user', content: value },
+      ];
+      const { data, error } = await sb.functions.invoke('ret-assistant', {
+        body: { mode, messages: history, catalog },
+      });
+      if (error) throw error;
+      const result = data as RETResponse | null;
+      if (!result || result.error) throw new Error(result?.error || 'RET returned an empty response.');
+      addMessage({
+        id: `r-${Date.now()}`,
+        role: 'ret',
+        text: result.answer || (result.imageData ? t.imageAlt : t.none),
+        sources: result.citations,
+        image: result.imageData,
+      });
+    } catch (error) {
+      const local = findRETMatches({ query: value, actionId, tools, description, preferences });
+      const response = local.needsAlternativeTarget ? t.askAlternative
+        : local.needsTask ? t.askTask
+        : matchesResponse(local.matches, t, local.freeOnly, local.alternative);
+      addMessage({
+        id: `r-${Date.now()}`,
+        role: 'ret',
+        text: local.matches.length ? `${response}\\n\\n${t.aiUnavailable}` : t.aiUnavailable,
+        matches: local.matches.map((tool) => tool.name),
+      });
+      console.warn('RET AI request failed:', error);
+    } finally {
+      setSending(false);
+    }
   };
 
   const send = () => {
-    if (!authReady || !uid) return;
+    if (!authReady || !uid || sending) return;
     const value = input.trim();
-    if (value) reply(value);
+    if (value) void reply(value);
   };
 
   const vote = (message: Message, value: 'up' | 'down') => {
@@ -297,7 +439,9 @@ export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTo
 
   const clear = () => {
     setMessages([]);
-    if (uid) saveState(uid, { messages: [], preferences });
+    setCompareCandidates([]);
+    setComparePending(false);
+    if (uid) saveState(uid, { messages: [], preferences, updatedAt: Date.now() });
   };
 
   const resolvedMessages = useMemo(() => {
