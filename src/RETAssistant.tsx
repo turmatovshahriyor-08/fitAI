@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bot, Send, X, ExternalLink, ThumbsUp, ThumbsDown, Sparkles, GitCompareArrows, Gift, RefreshCw, GraduationCap } from 'lucide-react';
-import { currentUserId, getSupabaseIdle } from './supabase';
+import { currentUserId, getSupabase, getSupabaseIdle } from './supabase';
 import type { Category, Lang, Tool } from './data';
 import { findRETMatches, isRETCategory } from './retEngine';
 
@@ -9,6 +9,7 @@ interface Props {
   lang: Lang;
   description: (tool: Tool) => string;
   onOpenTool: (name: string) => void;
+  onCompareTools: (names: string[]) => void;
   hasCompareSelection?: boolean;
 }
 
@@ -18,9 +19,13 @@ type Message = {
   text: string;
   matches?: string[];
   feedback?: 'up' | 'down';
+  sources?: { title: string; url: string }[];
+  image?: string;
 };
 type Preferences = { likedCategories: Category[]; avoidedCategories: Category[]; likedTools: string[]; dislikedTools: string[] };
-type SavedState = { messages: Message[]; preferences: Preferences };
+type SavedState = { messages: Message[]; preferences: Preferences; updatedAt: number };
+type RETMode = 'chat' | 'research' | 'prompt' | 'code' | 'workflow' | 'image';
+type RETResponse = { answer?: string; citations?: { title: string; url: string }[]; imageData?: string; error?: string };
 const emptyPreferences: Preferences = { likedCategories: [], avoidedCategories: [], likedTools: [], dislikedTools: [] };
 const STORAGE_PREFIX = 'fitai-ret-v2:';
 const MAX_MESSAGES = 40;
@@ -37,6 +42,11 @@ const copy = {
       { id: 'compare', label: 'AI vositalarini solishtir', prompt: 'AI vositalarini solishtirishga yordam ber.' },
       { id: 'alternative', label: 'Muqobil AI top', prompt: 'Mashhur AI vositalariga bepul yoki arzon muqobil top.' },
       { id: 'study', label: 'O‘qish uchun AI', prompt: 'O‘qish, uy vazifasi va tushuntirish uchun AI top.' },
+      { id: 'research', label: 'Internetdan izla', prompt: 'Internetdan izlab, ishonchli manbalar bilan javob ber.' },
+      { id: 'prompt', label: 'Kuchli prompt yarat', prompt: 'Mening vazifam uchun professional, tayyor prompt yarat.' },
+      { id: 'image', label: 'Rasm yarat', prompt: 'Quyidagi tavsif asosida rasm yarat.' },
+      { id: 'code', label: 'Kod yozish', prompt: 'Dasturlash vazifamni tahlil qil va ishlaydigan kod yoz.' },
+      { id: 'workflow', label: 'AI workflow tuz', prompt: 'Vazifamni bajarish uchun bir nechta AI vositasidan iborat bosqichma-bosqich workflow tuz.' },
     ],
     helpful: 'Foydali', notHelpful: 'Foydali emas', thanks: 'Rahmat! Keyingi tavsiyalarimni fikringizga moslayman.', askTask: 'Qaysi ishni bajarmoqchisiz? Masalan, matn yozish, rasm yaratish yoki video montaj.',
     askAlternative: 'Qaysi AI vositasi yoki qaysi vazifa uchun muqobil izlayapsiz?',
@@ -46,6 +56,9 @@ const copy = {
     alternativeHint: 'O‘xshash vazifani bajaradigan muqobil vositalarni topdim.',
     clear: 'Suhbatni tozalash', history: 'Suhbat tarixi', signedOut: 'Shaxsiy tavsiyalar saqlanishi uchun hisobga kiring.',
     why: 'Nega tavsiya qilindi', free: 'Bepul', freemium: 'Bepul + pullik', paid: 'Pullik',
+    compareAsk: 'Qaysi 2–4 ta AI vositasini solishtiray? Ularning nomlarini yozing.', compareNeedMore: 'Bitta vositani topdim. Yana kamida bittasining nomini yozing.', compareOpened: 'Tanlangan vositalar solishtirish oynasida ochildi.',
+    aiUnavailable: 'Haqiqiy AI xizmati hali ulanmagan. Supabase Edge Function va OPENAI_API_KEY sozlangach, aqlli suhbat, internet qidiruvi va rasm yaratish ishlaydi. Hozircha katalog tavsiyalari mavjud.',
+    syncInfo: 'Suhbat va afzalliklaringiz hisobingiz bilan sinxronlanadi.', thinking: 'RET javob tayyorlamoqda…', sources: 'Manbalar', imageAlt: 'RET yaratgan rasm',
   },
   ru: {
     title: 'RET', online: 'ИИ-помощник', connecting: 'Проверяем ваш аккаунт…', welcome: 'Здравствуйте! Какой ИИ-инструмент вам нужен сегодня?',
@@ -58,6 +71,11 @@ const copy = {
       { id: 'compare', label: 'Сравнить ИИ-инструменты', prompt: 'Помоги сравнить ИИ-инструменты.' },
       { id: 'alternative', label: 'Найти альтернативу', prompt: 'Найди бесплатную или недорогую альтернативу популярным ИИ-инструментам.' },
       { id: 'study', label: 'ИИ для учёбы', prompt: 'Найди ИИ для учёбы, домашних заданий и объяснений.' },
+      { id: 'research', label: 'Поиск в интернете', prompt: 'Найди актуальную информацию в интернете и приведи источники.' },
+      { id: 'prompt', label: 'Создать промпт', prompt: 'Создай профессиональный готовый промпт для моей задачи.' },
+      { id: 'image', label: 'Создать изображение', prompt: 'Создай изображение по моему описанию.' },
+      { id: 'code', label: 'Написать код', prompt: 'Проанализируй задачу программирования и напиши рабочий код.' },
+      { id: 'workflow', label: 'AI Workflow', prompt: 'Создай пошаговый workflow из нескольких ИИ-инструментов для моей задачи.' },
     ],
     helpful: 'Полезно', notHelpful: 'Не полезно', thanks: 'Спасибо! Учту ваш отзыв в следующих рекомендациях.', askTask: 'Какую задачу вы хотите выполнить? Например, написать текст, создать изображение или смонтировать видео.',
     askAlternative: 'Для какого ИИ-инструмента или задачи вы ищете альтернативу?',
@@ -67,6 +85,9 @@ const copy = {
     alternativeHint: 'Я нашёл инструменты-альтернативы для похожих задач.',
     clear: 'Очистить чат', history: 'История чата', signedOut: 'Войдите, чтобы сохранять персональные рекомендации.',
     why: 'Почему рекомендовано', free: 'Бесплатно', freemium: 'Бесплатно + платно', paid: 'Платно',
+    compareAsk: 'Какие 2–4 ИИ-инструмента сравнить? Напишите их названия.', compareNeedMore: 'Я нашёл один инструмент. Укажите хотя бы ещё один.', compareOpened: 'Выбранные инструменты открыты в окне сравнения.',
+    aiUnavailable: 'Настоящий ИИ-сервис ещё не подключён. После настройки Supabase Edge Function и OPENAI_API_KEY заработают умный чат, веб-поиск и генерация изображений. Пока доступны рекомендации из каталога.',
+    syncInfo: 'История чата и предпочтения синхронизируются с вашим аккаунтом.', thinking: 'RET готовит ответ…', sources: 'Источники', imageAlt: 'Изображение, созданное RET',
   },
   en: {
     title: 'RET', online: 'AI assistant', connecting: 'Checking your account…', welcome: 'Hi! What AI tool are you looking for today?',
@@ -79,6 +100,11 @@ const copy = {
       { id: 'compare', label: 'Compare AI tools', prompt: 'Help me compare AI tools.' },
       { id: 'alternative', label: 'Find alternatives', prompt: 'Find free or cheaper alternatives to popular AI tools.' },
       { id: 'study', label: 'AI for studying', prompt: 'Find AI tools for studying, homework and explanations.' },
+      { id: 'research', label: 'Search the web', prompt: 'Research this topic on the web and cite reliable sources.' },
+      { id: 'prompt', label: 'Build a prompt', prompt: 'Create a professional, ready-to-use prompt for my task.' },
+      { id: 'image', label: 'Generate image', prompt: 'Generate an image based on my description.' },
+      { id: 'code', label: 'Write code', prompt: 'Analyze my programming task and write working code.' },
+      { id: 'workflow', label: 'Build AI workflow', prompt: 'Create a step-by-step workflow using multiple AI tools for my task.' },
     ],
     helpful: 'Helpful', notHelpful: 'Not helpful', thanks: 'Thanks! I will use your feedback to improve future recommendations.', askTask: 'What do you want to do? For example, write text, create an image, or edit a video.',
     askAlternative: 'Which AI tool or task do you want an alternative for?',
@@ -88,6 +114,9 @@ const copy = {
     alternativeHint: 'I found alternative tools for similar tasks.',
     clear: 'Clear conversation', history: 'Chat history', signedOut: 'Sign in to save personalized recommendations.',
     why: 'Why recommended', free: 'Free', freemium: 'Free + paid', paid: 'Paid',
+    compareAsk: 'Which 2–4 AI tools should I compare? Enter their names.', compareNeedMore: 'I found one tool. Enter at least one more.', compareOpened: 'Your selected tools are open in the comparison dialog.',
+    aiUnavailable: 'The live AI service is not connected yet. Smart chat, web search and image generation will work after the Supabase Edge Function and OPENAI_API_KEY are configured. Catalogue recommendations remain available for now.',
+    syncInfo: 'Your chat and preferences sync with your account.', thinking: 'RET is preparing a reply…', sources: 'Sources', imageAlt: 'Image generated by RET',
   },
 } satisfies Record<Lang, {
   title: string; online: string; connecting: string; welcome: string; placeholder: string; send: string; empty: string;
@@ -96,6 +125,8 @@ const copy = {
   thanks: string; feedbackSaved: string; preferenceHint: string; compareHint: string;
   freeHint: string; alternativeHint: string; clear: string; history: string; signedOut: string;
   why: string; free: string; freemium: string; paid: string; askTask: string; askAlternative: string;
+  compareAsk: string; compareNeedMore: string; compareOpened: string; aiUnavailable: string; syncInfo: string;
+  thinking: string; sources: string; imageAlt: string;
 }>;
 
 function readSaved(uid: string): SavedState {
