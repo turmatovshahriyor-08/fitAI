@@ -17,6 +17,14 @@ const IMAGE_MODEL = Deno.env.get("RET_IMAGE_MODEL") || "gpt-image-2.5-flare";
 const MAX_MESSAGES = 14;
 const MAX_CATALOG_TOOLS = 160;
 const MAX_TEXT_LENGTH = 4000;
+const MAX_REQUEST_BYTES = 256 * 1024;
+
+class RequestTooLargeError extends Error {
+  constructor() {
+    super("Request body exceeds the allowed size.");
+    this.name = "RequestTooLargeError";
+  }
+}
 
 const allowedOrigins = new Set(
   (Deno.env.get("RET_ALLOWED_ORIGINS") ||
@@ -28,6 +36,48 @@ const allowedOrigins = new Set(
 
 function isRecord(value: unknown): value is JsonRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+async function readRequestJson(request: Request): Promise<unknown> {
+  const contentLength = Number(request.headers.get("Content-Length"));
+  if (Number.isFinite(contentLength) && contentLength > MAX_REQUEST_BYTES) {
+    throw new RequestTooLargeError();
+  }
+  if (!request.body) throw new SyntaxError("Request body is empty.");
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_REQUEST_BYTES) {
+        try {
+          await reader.cancel();
+        } catch {
+          // The request is already being rejected.
+        }
+        throw new RequestTooLargeError();
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bodyBytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bodyBytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  return JSON.parse(new TextDecoder().decode(bodyBytes));
 }
 
 function corsHeaders(request: Request): Headers {
@@ -194,8 +244,11 @@ async function handler(request: Request): Promise<Response> {
 
   let body: unknown;
   try {
-    body = await request.json();
-  } catch {
+    body = await readRequestJson(request);
+  } catch (error) {
+    if (error instanceof RequestTooLargeError) {
+      return jsonResponse(request, { error: "REQUEST_TOO_LARGE" }, 413);
+    }
     return jsonResponse(request, { error: "INVALID_JSON" }, 400);
   }
   if (!isRecord(body)) {
