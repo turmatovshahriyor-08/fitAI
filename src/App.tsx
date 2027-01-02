@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Search, ExternalLink, Check, X, Heart, Sparkles, PenLine, Trophy, Flame, Globe } from 'lucide-react';
-import { tools, ui, slugify, fmtUsd, planDisplayName, planDisplayPrice, type Category, type Pricing, type Lang, type Tool } from './data';
+import { tools, ui, slugify, fmtUsd, type Category, type Pricing, type Lang, type Tool } from './data';
 import { useReviews } from './useReviews';
 import { useRate } from './rate';
 import { useFavorites } from './favorites';
@@ -16,6 +16,12 @@ import { AccountDialog } from './AccountDialog';
 import { recordView } from './cloud';
 import { initialLang, saveLang } from './lang';
 import { ToolLogo } from './ToolLogo';
+
+const displayPlanName = (name: string) => {
+  const match = /^Pro (100|200|500)$/.exec(name.trim());
+  return match ? 'Pro · Tier ' + match[1] : name;
+};
+const displayPlanPrice = (usd: number) => String.fromCharCode(36) + fmtUsd(usd) + '/mo';
 
 const cats: Category[] = ['chat', 'image', 'coding', 'video', 'audio', 'productivity', 'writing', 'research', 'design', 'marketing', 'education', 'automation', 'data', 'translation', 'cybersecurity', 'presentation', '3d', 'business'];
 const prices: Pricing[] = ['free', 'freemium', 'paid'];
@@ -425,7 +431,7 @@ export default function App() {
                   <div className="mt-2">
                     <ul className="flex flex-wrap gap-1.5" aria-label={t.plans}>
                       {x.plans.map((pl) => (
-                        <li key={pl.name} className="rounded-full bg-white/50 px-2.5 py-1 text-xs text-zinc-800 dark:bg-white/10 dark:text-zinc-100">{planDisplayName(pl.name)} <b className="font-semibold">{planDisplayPrice(pl.usd)}</b></li>
+                        <li key={pl.name} className="rounded-full bg-white/50 px-2.5 py-1 text-xs text-zinc-800 dark:bg-white/10 dark:text-zinc-100">{displayPlanName(pl.name)} <b className="font-semibold">{displayPlanPrice(pl.usd)}</b></li>
                       ))}
                     </ul>
                     <p className="mt-1 text-[11px] text-zinc-600 dark:text-zinc-400">{t.priceChecked}</p>
