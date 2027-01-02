@@ -136,7 +136,7 @@ export function AuthControls({ t, lang, onLangChange, dark, onToggleTheme, onOpe
         <>
           <div aria-hidden="true" onClick={closeMenu}
             className={`liquid-scrim fixed inset-0 z-50 bg-black/25 backdrop-blur-[2px] sm:bg-transparent sm:backdrop-blur-none ${menu === 'closing' ? 'is-closing' : ''}`} />
-          <div ref={panelRef} role="menu" tabIndex={-1} aria-label={t.profileMenu}
+          <div ref={panelRef} role="menu" tabIndex={-1} aria-label={settingsLabel}
             style={anchor ? ({ '--menu-top': `${anchor.top}px`, '--menu-right': `${anchor.right}px` } as CSSProperties) : undefined}
             className={`liquid-pop glass glass-strong fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-[51] max-h-[min(34rem,calc(100dvh-1.5rem))] overflow-y-auto overflow-x-hidden overscroll-contain rounded-3xl p-3 text-left shadow-2xl outline-none sm:inset-x-auto sm:bottom-auto sm:w-80 sm:[right:var(--menu-right)] sm:[top:var(--menu-top)] ${menu === 'closing' ? 'is-closing' : ''}`}>
             <div className="flex items-center justify-between px-2 py-2">
@@ -176,7 +176,7 @@ export function AuthControls({ t, lang, onLangChange, dark, onToggleTheme, onOpe
             </div>
             <div className="my-2 border-t border-black/10 dark:border-white/10" />
             {user && (
-              <div className="mt-2 border-t border-black/10 pt-2 dark:border-white/10">
+              <div className="pt-1">
                 <button type="button" role="menuitem" onClick={() => { closeMenu(); onOpenAccount(); }}
                   className="flex min-h-12 w-full items-center gap-3 rounded-2xl bg-black/[0.035] px-3 text-sm font-medium hover:bg-black/[0.07] dark:bg-white/[0.04] dark:hover:bg-white/[0.08]">
                   <UserCog size={17} />
