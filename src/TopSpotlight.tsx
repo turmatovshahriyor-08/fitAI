@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
-import { fmtUsd, type Tool } from './data';
+import { fmtUsd, planDisplayName, planDisplayPrice, type Tool } from './data';
 import { Stars } from './Reviews';
 import { ToolLogo } from './ToolLogo';
 
@@ -54,7 +54,7 @@ function Slide({ tool, index, t, describe, stats, leaving, onOpen }: SlideProps)
         <span className="mt-2 flex flex-wrap items-center gap-1.5">
           {tool.plans ? tool.plans.map((pl) => (
             <span key={pl.name} className="rounded-full bg-white/60 px-2.5 py-1 text-xs text-zinc-800 dark:bg-white/10 dark:text-zinc-100">
-              {pl.name} <b className="font-semibold">${fmtUsd(pl.usd)}</b>
+              {planDisplayName(pl.name)} <b className="font-semibold">{planDisplayPrice(pl.usd)}</b>
             </span>
           )) : (
             <span className="rounded-full bg-white/60 px-2.5 py-1 text-xs font-medium text-zinc-800 dark:bg-white/10 dark:text-zinc-100">
