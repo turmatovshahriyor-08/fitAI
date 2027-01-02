@@ -67,12 +67,12 @@ export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
       .filter(([, words]) => words.some((word) => q.includes(normalize(word))))
       .map(([category]) => category);
     const matches = tools
-      .filter((tool) => categories.length === 0 || categories.includes(tool.category))
       .map((tool) => {
         const text = normalize(tool.name + ' ' + description(tool));
         const overlap = q.split(' ').filter((word) => word.length > 2 && text.includes(word)).length;
-        return { tool, score: overlap + (categories.includes(tool.category) ? 3 : 0) + (tool.pricing === 'free' ? 0.4 : 0) };
+        return { tool, overlap, score: overlap + (categories.includes(tool.category) ? 3 : 0) + (tool.pricing === 'free' ? 0.4 : 0) };
       })
+      .filter(({ tool, overlap }) => categories.length ? categories.includes(tool.category) : overlap > 0)
       .sort((a, b) => b.score - a.score)
       .slice(0, 3)
       .map((item) => item.tool);
