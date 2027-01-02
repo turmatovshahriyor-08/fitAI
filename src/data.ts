@@ -37,7 +37,7 @@ export const planDisplayName = (name: string) => {
 };
 
 /** All listed subscription prices are monthly USD amounts. */
-export const planDisplayPrice = (usd: number) => '
+export const planDisplayPrice = (usd: number) => String.fromCharCode(36) + fmtUsd(usd) + '/mo';
 
 export const slugify = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
