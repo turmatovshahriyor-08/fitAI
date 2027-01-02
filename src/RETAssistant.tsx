@@ -36,7 +36,7 @@ const copy = {
       { id: 'alternative', label: 'Muqobil AI top', prompt: 'Mashhur AI vositalariga bepul yoki arzon muqobil top.' },
       { id: 'study', label: 'O‘qish uchun AI', prompt: 'O‘qish, uy vazifasi va tushuntirish uchun AI top.' },
     ],
-    helpful: 'Foydali', notHelpful: 'Foydali emas', thanks: 'Rahmat! Keyingi tavsiyalarimni fikringizga moslayman.',
+    helpful: 'Foydali', notHelpful: 'Foydali emas', thanks: 'Rahmat! Keyingi tavsiyalarimni fikringizga moslayman.', askTask: 'Qaysi ishni bajarmoqchisiz? Masalan, matn yozish, rasm yaratish yoki video montaj.',
     feedbackSaved: 'Fikringiz saqlandi.', preferenceHint: 'RET sizning tanlovlaringizni shu qurilmada, hisobingiz bo‘yicha saqlaydi.',
     compareHint: 'Solishtirish uchun 2–4 ta AI tanlab, yuqoridagi Solishtirish tugmasidan foydalaning.',
     freeHint: 'Bepul yoki bepul rejasi mavjud vositalarni ajratdim.',
@@ -56,7 +56,7 @@ const copy = {
       { id: 'alternative', label: 'Найти альтернативу', prompt: 'Найди бесплатную или недорогую альтернативу популярным ИИ-инструментам.' },
       { id: 'study', label: 'ИИ для учёбы', prompt: 'Найди ИИ для учёбы, домашних заданий и объяснений.' },
     ],
-    helpful: 'Полезно', notHelpful: 'Не полезно', thanks: 'Спасибо! Учту ваш отзыв в следующих рекомендациях.',
+    helpful: 'Полезно', notHelpful: 'Не полезно', thanks: 'Спасибо! Учту ваш отзыв в следующих рекомендациях.', askTask: 'Какую задачу вы хотите выполнить? Например, написать текст, создать изображение или смонтировать видео.',
     feedbackSaved: 'Ваш отзыв сохранён.', preferenceHint: 'RET хранит ваши предпочтения на этом устройстве отдельно для вашего аккаунта.',
     compareHint: 'Выберите 2–4 ИИ-инструмента и нажмите кнопку «Сравнить» на странице.',
     freeHint: 'Я отобрал инструменты с бесплатным тарифом.',
@@ -76,7 +76,7 @@ const copy = {
       { id: 'alternative', label: 'Find alternatives', prompt: 'Find free or cheaper alternatives to popular AI tools.' },
       { id: 'study', label: 'AI for studying', prompt: 'Find AI tools for studying, homework and explanations.' },
     ],
-    helpful: 'Helpful', notHelpful: 'Not helpful', thanks: 'Thanks! I will use your feedback to improve future recommendations.',
+    helpful: 'Helpful', notHelpful: 'Not helpful', thanks: 'Thanks! I will use your feedback to improve future recommendations.', askTask: 'What do you want to do? For example, write text, create an image, or edit a video.',
     feedbackSaved: 'Your feedback has been saved.', preferenceHint: 'RET stores your preferences on this device, separately for your account.',
     compareHint: 'Select 2–4 AI tools and use the Compare button on the page.',
     freeHint: 'I filtered for tools that offer a free plan.',
@@ -90,7 +90,7 @@ const copy = {
   actions: { id: string; label: string; prompt: string }[]; helpful: string; notHelpful: string;
   thanks: string; feedbackSaved: string; preferenceHint: string; compareHint: string;
   freeHint: string; alternativeHint: string; clear: string; history: string; signedOut: string;
-  why: string; free: string; freemium: string; paid: string;
+  why: string; free: string; freemium: string; paid: string; askTask: string;
 }>;
 
 const terms: Record<string, string[]> = {
@@ -215,9 +215,10 @@ export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
       return overlap > 0 || freeOnly || alternative;
     }).sort((a, b) => b.score - a.score).slice(0, 3).map(({ tool }) => tool);
 
+    const needsGoal = !compare && !categories.length && !freeOnly && !alternative && scored.length === 0;
     const response = compare
       ? t.compareHint
-      : matchesResponse(scored, t, freeOnly, alternative);
+      : needsGoal ? t.askTask : matchesResponse(scored, t, freeOnly, alternative);
     const matches = compare ? [] : scored.map((tool) => tool.name);
     addMessage({ id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, role: 'user', text: value });
     addMessage({ id: `r-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, role: 'ret', text: response, matches });
@@ -236,11 +237,15 @@ export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
     setPreferences((current) => {
       const next = { ...current };
       if (value === 'up') {
-        next.likedCategories = [...new Set([...current.likedCategories, ...categories])].slice(-30);
-        next.likedTools = [...new Set([...current.likedTools, ...message.matches!])].slice(-30);
+        next.likedCategories = [...new Set([...current.likedCategories.filter((item) => !categories.includes(item)), ...categories])].slice(-30);
+        next.avoidedCategories = current.avoidedCategories.filter((item) => !categories.includes(item));
+        next.likedTools = [...new Set([...current.likedTools.filter((item) => !message.matches!.includes(item)), ...message.matches!])].slice(-30);
+        next.dislikedTools = current.dislikedTools.filter((item) => !message.matches!.includes(item));
       } else {
-        next.avoidedCategories = [...new Set([...current.avoidedCategories, ...categories])].slice(-30);
-        next.dislikedTools = [...new Set([...current.dislikedTools, ...message.matches!])].slice(-30);
+        next.avoidedCategories = [...new Set([...current.avoidedCategories.filter((item) => !categories.includes(item)), ...categories])].slice(-30);
+        next.likedCategories = current.likedCategories.filter((item) => !categories.includes(item));
+        next.dislikedTools = [...new Set([...current.dislikedTools.filter((item) => !message.matches!.includes(item)), ...message.matches!])].slice(-30);
+        next.likedTools = current.likedTools.filter((item) => !message.matches!.includes(item));
       }
       return next;
     });
@@ -250,8 +255,7 @@ export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
 
   const clear = () => {
     setMessages([]);
-    setPreferences(emptyPreferences);
-    if (uid) saveState(uid, { messages: [], preferences: emptyPreferences });
+    if (uid) saveState(uid, { messages: [], preferences });
   };
 
   const resolvedMessages = useMemo(() => messages.map((message) => ({
@@ -304,17 +308,21 @@ export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
                 <p className="px-1 text-xs text-zinc-500">{t.empty}</p>
                 <p className="px-1 text-xs text-zinc-500">{uid ? t.preferenceHint : t.signedOut}</p>
                 <p className="px-1 text-xs font-medium text-zinc-500">{t.quick}</p>
-                <div className="grid grid-cols-1 gap-2">
-                  {t.actions.map((action, index) => {
-                    const Icon = [Sparkles, Gift, GitCompareArrows, RefreshCw, GraduationCap][index];
-                    return <button key={action.id} type="button" onClick={() => reply(action.prompt, action.id)}
-                      className="flex items-center gap-2 rounded-xl border border-black/10 px-3 py-2 text-left text-xs transition-colors hover:bg-violet-500/10 dark:border-white/10">
-                      <Icon size={15} className="shrink-0 text-violet-500" />{action.label}
-                    </button>;
-                  })}
-                </div>
+
               </div>
             )}
+          </div>
+          <div className="border-t border-black/10 px-3 pt-2 dark:border-white/10">
+            <p className="mb-2 text-[11px] font-medium text-zinc-500">{t.quick}</p>
+            <div className="flex gap-2 overflow-x-auto pb-2">
+              {t.actions.map((action, index) => {
+                const Icon = [Sparkles, Gift, GitCompareArrows, RefreshCw, GraduationCap][index];
+                return <button key={action.id} type="button" onClick={() => reply(action.prompt, action.id)}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-black/10 px-3 py-2 text-xs transition-colors hover:bg-violet-500/10 dark:border-white/10">
+                  <Icon size={13} className="text-violet-500" />{action.label}
+                </button>;
+              })}
+            </div>
           </div>
           <form className="flex items-center gap-2 border-t border-black/10 p-3 dark:border-white/10" onSubmit={(event) => { event.preventDefault(); send(); }}>
             <input value={input} onChange={(event) => setInput(event.target.value)} placeholder={t.placeholder}
