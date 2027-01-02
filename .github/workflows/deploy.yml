@@ -39,6 +39,7 @@ jobs:
         run: |
           test -n "$VITE_SUPABASE_URL" || (echo "Missing GitHub secret: VITE_SUPABASE_URL" && exit 1)
           test -n "$VITE_SUPABASE_ANON_KEY" || (echo "Missing GitHub secret: VITE_SUPABASE_ANON_KEY" && exit 1)
+      - run: npm run check:ret
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:

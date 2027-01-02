@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, production-backend-hardening]
+    branches: [main, production-backend-hardening, ret-audit-hardening]
   workflow_dispatch:
 
 permissions:
@@ -44,6 +44,9 @@ jobs:
 
       - name: Validate AI catalogue
         run: npm run check:data
+
+      - name: RET engine regression tests
+        run: npm run check:ret
 
       - name: Production build
         run: npm run build
