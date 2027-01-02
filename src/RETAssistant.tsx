@@ -9,6 +9,7 @@ interface Props {
   lang: Lang;
   description: (tool: Tool) => string;
   onOpenTool: (name: string) => void;
+  hasCompareSelection?: boolean;
 }
 
 type Message = {
@@ -123,7 +124,7 @@ function saveState(uid: string, state: SavedState) {
   try { localStorage.setItem(STORAGE_PREFIX + uid, JSON.stringify(state)); } catch { /* storage unavailable */ }
 }
 
-export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
+export function RETAssistant({ tools, lang, description, onOpenTool, hasCompareSelection = false }: Props) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
   const [uid, setUid] = useState<string | null>(null);
@@ -241,7 +242,7 @@ export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
   return (
     <>
       {open && (
-        <section className="glass glass-strong fixed bottom-20 right-4 z-[70] flex max-h-[min(38rem,calc(100dvh-7rem))] w-[min(23rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-3xl shadow-2xl"
+        <section className={`glass glass-strong fixed right-3 z-[70] flex w-[min(23rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-3xl shadow-2xl ${hasCompareSelection ? 'bottom-[calc(8.5rem+env(safe-area-inset-bottom))] max-h-[min(34rem,calc(100dvh-11rem))]' : 'bottom-[calc(5rem+env(safe-area-inset-bottom))] max-h-[min(38rem,calc(100dvh-6rem))]'}`}
           aria-label="RET assistant">
           <header className="flex items-center gap-3 border-b border-black/10 p-4 dark:border-white/10">
             <span className="grid h-10 w-10 place-items-center rounded-full bg-violet-600 text-white"><Bot size={21} /></span>
@@ -293,22 +294,22 @@ export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
               {t.actions.map((action, index) => {
                 const Icon = [Sparkles, Gift, GitCompareArrows, RefreshCw, GraduationCap][index];
                 return <button key={action.id} type="button" disabled={!canInteract} onClick={() => reply(action.prompt, action.id)}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-black/10 px-3 py-2 text-xs transition-colors hover:bg-violet-500/10 disabled:cursor-wait disabled:opacity-50 dark:border-white/10">
+                  className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-black/10 px-3 py-2 text-xs transition-colors hover:bg-violet-500/10 disabled:cursor-wait disabled:opacity-50 dark:border-white/10">
                   <Icon size={13} className="text-violet-500" />{action.label}
                 </button>;
               })}
             </div>
           </div>
-          <form className="flex items-center gap-2 border-t border-black/10 p-3 dark:border-white/10" onSubmit={(event) => { event.preventDefault(); send(); }}>
+          <form className="flex min-w-0 items-center gap-2 border-t border-black/10 p-3 dark:border-white/10" onSubmit={(event) => { event.preventDefault(); send(); }}>
             <input value={input} onChange={(event) => setInput(event.target.value)} placeholder={t.placeholder}
-              disabled={!authReady || !uid} className="min-w-0 flex-1 rounded-full bg-black/5 px-4 py-3 text-sm outline-none disabled:opacity-60 dark:bg-white/10" />
+              disabled={!authReady || !uid} className="min-h-11 min-w-0 flex-1 rounded-full bg-black/5 px-4 py-3 text-sm outline-none disabled:opacity-60 dark:bg-white/10" />
             <button type="submit" disabled={!canInteract || !input.trim()} aria-label={t.send}
-              className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-violet-600 text-white disabled:opacity-40"><Send size={16} /></button>
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-violet-600 text-white disabled:opacity-40"><Send size={16} /></button>
           </form>
         </section>
       )}
       <button type="button" onClick={() => setOpen((value) => !value)} aria-label="Open RET assistant"
-        className="fixed bottom-4 right-4 z-[70] grid h-14 w-14 place-items-center rounded-full border border-white/30 bg-violet-600 text-white shadow-xl transition-transform hover:scale-105"
+        className={`fixed right-4 z-[70] grid h-14 w-14 place-items-center rounded-full border border-white/30 bg-violet-600 text-white shadow-xl transition-transform hover:scale-105 ${hasCompareSelection ? 'bottom-[calc(8.5rem+env(safe-area-inset-bottom))]' : 'bottom-[calc(1rem+env(safe-area-inset-bottom))]'}`}
         title="RET">
         {open ? <X size={23} /> : <span className="text-sm font-bold tracking-wide">RET</span>}
       </button>
