@@ -199,28 +199,12 @@ export function useReviews() {
     return true;
   }, [remote, uid]);
 
-  const statsByTool = useMemo(() => {
-    const totals = new Map<string, { sum: number; count: number }>();
-    if (storedForUid !== uid) return new Map<string, { avg: number; count: number }>();
-
-    for (const review of stored) {
-      if (review.local && review.userId !== uid) continue;
-      const total = totals.get(review.tool);
-      if (total) {
-        total.sum += review.rating;
-        total.count += 1;
-      } else {
-        totals.set(review.tool, { sum: review.rating, count: 1 });
-      }
-    }
-
-    return new Map([...totals].map(([tool, total]) => [
-      tool,
-      { avg: total.sum / total.count, count: total.count },
-    ]));
+  const stats = useCallback((tool: string) => {
+    if (storedForUid !== uid) return { avg: 0, count: 0 };
+    const list = stored.filter((r) => r.tool === tool && (!r.local || r.userId === uid));
+    const avg = list.length ? list.reduce((s, r) => s + r.rating, 0) / list.length : 0;
+    return { avg, count: list.length };
   }, [stored, storedForUid, uid]);
-
-  const stats = useCallback((tool: string) => statsByTool.get(tool) ?? { avg: 0, count: 0 }, [statsByTool]);
 
   return { reviews, save, remove, stats, shared: remote, loading };
 }
