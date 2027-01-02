@@ -51,9 +51,28 @@ export function SortMenu<T extends string>({ label, value, options, onChange }: 
     if (!open) return;
     panelRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus({ preventScroll: true });
     const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') close(true); };
+    const onPointerDown = (e: globalThis.PointerEvent) => {
+      const target = e.target;
+      if (!(target instanceof Node)) return;
+      if (buttonRef.current?.contains(target) || panelRef.current?.contains(target)) return;
+      // Close without blocking the clicked control underneath (for example Settings).
+      close();
+    };
+    const onScroll = () => close();
+
     document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onPointerDown, true);
+    // Capture scroll events from the page and nested scroll containers.
+    document.addEventListener('scroll', onScroll, true);
+    window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', measure);
-    return () => { document.removeEventListener('keydown', onKey); window.removeEventListener('resize', measure); };
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', measure);
+    };
   }, [open, close, measure]);
 
   const onPanelKey = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -78,8 +97,8 @@ export function SortMenu<T extends string>({ label, value, options, onChange }: 
 
       {menu !== 'closed' && createPortal(
         <>
-          <div aria-hidden="true" onClick={() => close()}
-            className={`liquid-scrim fixed inset-0 z-50 bg-black/25 backdrop-blur-[2px] sm:bg-transparent sm:backdrop-blur-none ${menu === 'closing' ? 'is-closing' : ''}`} />
+          <div aria-hidden="true"
+            className={`liquid-scrim pointer-events-none fixed inset-0 z-50 bg-black/25 backdrop-blur-[2px] sm:bg-transparent sm:backdrop-blur-none ${menu === 'closing' ? 'is-closing' : ''}`} />
           <div ref={panelRef} role="listbox" aria-label={label} tabIndex={-1} onKeyDown={onPanelKey}
             data-above={place?.above ? 'true' : undefined}
             style={place ? ({ '--menu-top': place.above ? 'auto' : `${place.top}px`, '--menu-bottom': place.above ? `${place.bottom}px` : 'auto', '--menu-right': `${place.right}px` } as CSSProperties) : undefined}
