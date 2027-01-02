@@ -115,8 +115,8 @@ const terms: Record<Category, string[]> = {
 };
 
 function normalize(value: string) {
-  return value.toLocaleLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
-    .replace(/[’‘']/g, '').replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim();
+  return value.toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[’‘']/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
 function readSaved(uid: string): SavedState {
@@ -193,8 +193,8 @@ export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
 
   const reply = (value: string, actionId?: string) => {
     const q = normalize(value);
-    const freeOnly = actionId === 'free' || /\\b(free|bepul|tekin|besplat|бесплат)/.test(q);
-    const alternative = actionId === 'alternative' || /\\b(alternative|muqobil|orniga|oxshash|boshqa|alternativ|аналог|замен)/.test(q);
+    const freeOnly = actionId === 'free' || /(?:^|\s)(?:free|bepul|tekin|besplat\p{L}*|бесплат\p{L}*)(?:\s|$)/u.test(q);
+    const alternative = actionId === 'alternative' || /(?:^|\s)(?:alternative|muqobil|orniga|oxshash|boshqa|alternativ|аналог\p{L}*|замен\p{L}*)(?:\s|$)/u.test(q);
     const compare = actionId === 'compare';
     const categories = Object.entries(terms)
       .filter(([, words]) => words.some((word) => q.includes(normalize(word))))
