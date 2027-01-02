@@ -153,6 +153,12 @@ export default function App() {
   const { favs, toggle: toggleFav } = useFavorites();
   const [account, setAccount] = useState(false);
   const openToolDialog = useCallback((name: string) => { setOpenTool(name); void recordView(name); }, []);
+  const compareFromRET = useCallback((names: string[]) => {
+    const valid = [...new Set(names)].filter((name) => tools.some((tool) => tool.name === name)).slice(0, MAX_COMPARE);
+    if (valid.length < 2) return;
+    setPicked(valid);
+    setCompareOpen(true);
+  }, []);
   const rate = useRate();
   const t = ui[lang];
   const describe = useCallback((tool: Tool) => getToolDescription(tool, lang), [lang]);
@@ -488,7 +494,7 @@ export default function App() {
 
       {account && <AccountDialog lang={lang} onClose={() => setAccount(false)} onOpen={(n) => { setAccount(false); openToolDialog(n); }} />}
 
-      <RETAssistant tools={tools} lang={lang} description={describe} onOpenTool={openToolDialog} hasCompareSelection={picked.length > 0} />
+      <RETAssistant tools={tools} lang={lang} description={describe} onOpenTool={openToolDialog} onCompareTools={compareFromRET} hasCompareSelection={picked.length > 0} />
 
       <footer className="mt-12 space-y-2 text-xs text-zinc-600 dark:text-zinc-400">
         <p>{t.priceNote}</p>
