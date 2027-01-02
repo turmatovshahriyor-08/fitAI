@@ -4,37 +4,15 @@ import { ChevronDown, LogIn, LogOut, Moon, Sun, Languages, X, UserCog, Settings 
 import type { User } from '@supabase/supabase-js';
 import { getSupabase, getSupabaseIdle, supabaseConfigured } from './supabase';
 
-interface Profile { email: string; name: string; avatar: string | null }
+interface Profile { email: string; name: string }
 
 function toProfile(u: User | null | undefined): Profile | null {
   if (!u?.email) return null;
   const m = u.user_metadata ?? {};
-  const raw = typeof m.avatar_url === 'string' ? m.avatar_url : typeof m.picture === 'string' ? m.picture : '';
   return {
     email: u.email,
     name: String(m.full_name ?? m.name ?? u.email),
-    // Only load profile pictures over https
-    avatar: raw.startsWith('https://') ? raw : null,
   };
-}
-
-/** Google profile picture, or the first letter of the name when there is none or it fails to load */
-function Avatar({ profile }: { profile: Profile }) {
-  const [failed, setFailed] = useState(false);
-  const label = `${profile.name} (${profile.email})`;
-  if (profile.avatar && !failed) {
-    return (
-      <img src={profile.avatar} alt={profile.name} title={label} width={32} height={32}
-        referrerPolicy="no-referrer" onError={() => setFailed(true)}
-        className="h-8 w-8 rounded-full object-cover ring-2 ring-white/60" />
-    );
-  }
-  return (
-    <span role="img" aria-label={label} title={label}
-      className="grid h-8 w-8 place-items-center rounded-full bg-accent-600 text-sm font-semibold text-white ring-2 ring-white/60">
-      {(profile.name || profile.email).trim().charAt(0).toUpperCase()}
-    </span>
-  );
 }
 
 interface Props {
