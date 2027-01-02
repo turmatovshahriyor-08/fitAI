@@ -17,6 +17,7 @@ import { recordView } from './cloud';
 import { initialLang, saveLang } from './lang';
 import { ToolLogo } from './ToolLogo';
 import { RETAssistant } from './RETAssistant';
+import { ToolDetailsDialog } from './ToolDetailsDialog';
 
 const displayPlanName = (name: string) => {
   const match = /^Pro (100|200|500)$/.exec(name.trim());
@@ -148,6 +149,7 @@ export default function App() {
   const [picked, setPicked] = useState<string[]>(initialPicked);
   const [compareOpen, setCompareOpen] = useState(() => initialPicked().length >= 2);
   const [openTool, setOpenTool] = useState<string | null>(toolFromPath);
+  const [detailTool, setDetailTool] = useState<Tool | null>(null);
   const [wizard, setWizard] = useState(false);
   const { reviews, save, remove, stats, shared, loading: reviewsLoading } = useReviews();
   const { favs, toggle: toggleFav } = useFavorites();
@@ -421,12 +423,12 @@ export default function App() {
             const s = ratingStats.get(x.name) ?? { avg: 0, count: 0 };
             const fav = favs.includes(x.name);
             return (
-              <li key={x.name} className={`card-lazy glass flex flex-col rounded-3xl p-5 ${on ? 'ring-2 ring-accent-400' : ''}`}>
+              <li key={x.name} className={`tool-card-liquid card-lazy glass flex flex-col rounded-3xl p-5 ${on ? 'ring-2 ring-accent-400' : ''}`}>
                 <div className="flex items-start justify-between gap-2">
                   <h2 className="flex items-center gap-2 text-lg font-semibold">
                     {onlyTrending && <span className={`grid h-6 min-w-6 place-items-center rounded-full px-1.5 text-xs font-bold ${rankStyle(trendOrder.indexOf(x.name) + 1)}`} title={`#${trendOrder.indexOf(x.name) + 1}`}>#{trendOrder.indexOf(x.name) + 1}</span>}
                     {onlyTop && x.topRank !== undefined && <span className="grid h-6 min-w-6 place-items-center rounded-full bg-amber-400/30 px-1.5 text-xs font-bold text-amber-900 dark:text-amber-200" title={`Top ${x.topRank}`}>#{x.topRank}</span>}
-                    {x.name}
+                    <button type="button" onClick={() => setDetailTool(x)} className="text-left transition-colors hover:text-accent-600 focus-visible:rounded-md dark:hover:text-accent-300">{x.name}</button>
                   </h2>
                   <div className="flex items-center gap-1">
                     <span className="rounded-full bg-white/50 px-2.5 py-0.5 text-xs text-accent-800 dark:bg-white/10 dark:text-accent-200">{t[x.pricing]}</span>
@@ -436,6 +438,7 @@ export default function App() {
                   </div>
                 </div>
                 <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">{t[x.category]}{x.uz ? ` · ${t.uz}` : ''}</p>
+                <button type="button" onClick={() => setDetailTool(x)} className="mt-2 self-start text-xs font-semibold text-accent-700 underline-offset-4 hover:underline dark:text-accent-300">{lang === 'uz' ? 'Batafsil ma’lumot →' : lang === 'ru' ? 'Подробнее →' : 'View details →'}</button>
                 {onlyTop && x.webShare !== undefined && (
                   <p className="mt-1 flex items-center gap-1.5 text-xs text-zinc-700 dark:text-zinc-300"><Globe size={13} className="shrink-0" /><b className="font-semibold">{x.webShare}%</b> {t.webShare}</p>
                 )}
@@ -489,6 +492,8 @@ export default function App() {
       {account && <AccountDialog lang={lang} onClose={() => setAccount(false)} onOpen={(n) => { setAccount(false); openToolDialog(n); }} />}
 
       <RETAssistant tools={tools} lang={lang} description={describe} onOpenTool={openToolDialog} />
+
+      {detailTool && <ToolDetailsDialog tool={detailTool} lang={lang} description={describe(detailTool)} categoryLabel={t[detailTool.category]} pricingLabel={t[detailTool.pricing]} onClose={() => setDetailTool(null)} />}
 
       <footer className="mt-12 space-y-2 text-xs text-zinc-600 dark:text-zinc-400">
         <p>{t.priceNote}</p>
