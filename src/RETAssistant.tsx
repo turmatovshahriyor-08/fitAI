@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bot, Send, X, ExternalLink, ThumbsUp, ThumbsDown, Sparkles, GitCompareArrows, Gift, RefreshCw, GraduationCap } from 'lucide-react';
-import { currentUserId, getSupabaseIdle } from './supabase';
+import { currentUserId, getSupabase, getSupabaseIdle } from './supabase';
 import type { Category, Lang, Tool } from './data';
 import { findRETMatches, isRETCategory } from './retEngine';
 
@@ -9,6 +9,8 @@ interface Props {
   lang: Lang;
   description: (tool: Tool) => string;
   onOpenTool: (name: string) => void;
+  onCompareTools: (names: string[]) => void;
+  hasCompareSelection?: boolean;
 }
 
 type Message = {
@@ -17,9 +19,13 @@ type Message = {
   text: string;
   matches?: string[];
   feedback?: 'up' | 'down';
+  sources?: { title: string; url: string }[];
+  image?: string;
 };
 type Preferences = { likedCategories: Category[]; avoidedCategories: Category[]; likedTools: string[]; dislikedTools: string[] };
-type SavedState = { messages: Message[]; preferences: Preferences };
+type SavedState = { messages: Message[]; preferences: Preferences; updatedAt: number };
+type RETMode = 'chat' | 'research' | 'prompt' | 'code' | 'workflow' | 'image';
+type RETResponse = { answer?: string; citations?: { title: string; url: string }[]; imageData?: string; error?: string };
 const emptyPreferences: Preferences = { likedCategories: [], avoidedCategories: [], likedTools: [], dislikedTools: [] };
 const STORAGE_PREFIX = 'fitai-ret-v2:';
 const MAX_MESSAGES = 40;
@@ -36,6 +42,11 @@ const copy = {
       { id: 'compare', label: 'AI vositalarini solishtir', prompt: 'AI vositalarini solishtirishga yordam ber.' },
       { id: 'alternative', label: 'Muqobil AI top', prompt: 'Mashhur AI vositalariga bepul yoki arzon muqobil top.' },
       { id: 'study', label: 'O‘qish uchun AI', prompt: 'O‘qish, uy vazifasi va tushuntirish uchun AI top.' },
+      { id: 'research', label: 'Internetdan izla', prompt: 'Internetdan izlab, ishonchli manbalar bilan javob ber.' },
+      { id: 'prompt', label: 'Kuchli prompt yarat', prompt: 'Mening vazifam uchun professional, tayyor prompt yarat.' },
+      { id: 'image', label: 'Rasm yarat', prompt: 'Quyidagi tavsif asosida rasm yarat.' },
+      { id: 'code', label: 'Kod yozish', prompt: 'Dasturlash vazifamni tahlil qil va ishlaydigan kod yoz.' },
+      { id: 'workflow', label: 'AI workflow tuz', prompt: 'Vazifamni bajarish uchun bir nechta AI vositasidan iborat bosqichma-bosqich workflow tuz.' },
     ],
     helpful: 'Foydali', notHelpful: 'Foydali emas', thanks: 'Rahmat! Keyingi tavsiyalarimni fikringizga moslayman.', askTask: 'Qaysi ishni bajarmoqchisiz? Masalan, matn yozish, rasm yaratish yoki video montaj.',
     askAlternative: 'Qaysi AI vositasi yoki qaysi vazifa uchun muqobil izlayapsiz?',
@@ -45,6 +56,13 @@ const copy = {
     alternativeHint: 'O‘xshash vazifani bajaradigan muqobil vositalarni topdim.',
     clear: 'Suhbatni tozalash', history: 'Suhbat tarixi', signedOut: 'Shaxsiy tavsiyalar saqlanishi uchun hisobga kiring.',
     why: 'Nega tavsiya qilindi', free: 'Bepul', freemium: 'Bepul + pullik', paid: 'Pullik',
+    compareAsk: 'Qaysi 2–4 ta AI vositasini solishtiray? Ularning nomlarini yozing.', compareNeedMore: 'Bitta vositani topdim. Yana kamida bittasining nomini yozing.', compareOpened: 'Tanlangan vositalar solishtirish oynasida ochildi.',
+    aiUnavailable: 'AI xizmati vaqtincha javob bermayapti. Birozdan so‘ng qayta urinib ko‘ring.',
+    authRequired: 'Sessiya yaroqsiz yoki muddati tugagan. Hisobingizga qayta kiring.',
+    accountRequired: 'Bu funksiya uchun haqiqiy hisobga kirishingiz kerak.',
+    requestTooLarge: 'Xabaringiz juda katta. Uni qisqartirib, qayta yuboring.',
+    backendNotReady: 'AI backend hali to‘liq sozlanmagan. Server konfiguratsiyasini tekshirish kerak.',
+    syncInfo: 'Suhbat va afzalliklaringiz hisobingiz bilan sinxronlanadi.', thinking: 'RET javob tayyorlamoqda…', sources: 'Manbalar', imageAlt: 'RET yaratgan rasm', dailyLimit: 'Bugungi AI so‘rovlar limitingiz tugadi. Ertaga yana urinib ko‘ring.',
   },
   ru: {
     title: 'RET', online: 'ИИ-помощник', connecting: 'Проверяем ваш аккаунт…', welcome: 'Здравствуйте! Какой ИИ-инструмент вам нужен сегодня?',
@@ -57,6 +75,11 @@ const copy = {
       { id: 'compare', label: 'Сравнить ИИ-инструменты', prompt: 'Помоги сравнить ИИ-инструменты.' },
       { id: 'alternative', label: 'Найти альтернативу', prompt: 'Найди бесплатную или недорогую альтернативу популярным ИИ-инструментам.' },
       { id: 'study', label: 'ИИ для учёбы', prompt: 'Найди ИИ для учёбы, домашних заданий и объяснений.' },
+      { id: 'research', label: 'Поиск в интернете', prompt: 'Найди актуальную информацию в интернете и приведи источники.' },
+      { id: 'prompt', label: 'Создать промпт', prompt: 'Создай профессиональный готовый промпт для моей задачи.' },
+      { id: 'image', label: 'Создать изображение', prompt: 'Создай изображение по моему описанию.' },
+      { id: 'code', label: 'Написать код', prompt: 'Проанализируй задачу программирования и напиши рабочий код.' },
+      { id: 'workflow', label: 'AI Workflow', prompt: 'Создай пошаговый workflow из нескольких ИИ-инструментов для моей задачи.' },
     ],
     helpful: 'Полезно', notHelpful: 'Не полезно', thanks: 'Спасибо! Учту ваш отзыв в следующих рекомендациях.', askTask: 'Какую задачу вы хотите выполнить? Например, написать текст, создать изображение или смонтировать видео.',
     askAlternative: 'Для какого ИИ-инструмента или задачи вы ищете альтернативу?',
@@ -66,6 +89,13 @@ const copy = {
     alternativeHint: 'Я нашёл инструменты-альтернативы для похожих задач.',
     clear: 'Очистить чат', history: 'История чата', signedOut: 'Войдите, чтобы сохранять персональные рекомендации.',
     why: 'Почему рекомендовано', free: 'Бесплатно', freemium: 'Бесплатно + платно', paid: 'Платно',
+    compareAsk: 'Какие 2–4 ИИ-инструмента сравнить? Напишите их названия.', compareNeedMore: 'Я нашёл один инструмент. Укажите хотя бы ещё один.', compareOpened: 'Выбранные инструменты открыты в окне сравнения.',
+    aiUnavailable: 'Сервис ИИ временно не отвечает. Попробуйте ещё раз немного позже.',
+    authRequired: 'Сеанс недействителен или истёк. Войдите в аккаунт снова.',
+    accountRequired: 'Для этой функции необходимо войти в обычный аккаунт.',
+    requestTooLarge: 'Сообщение слишком большое. Сократите его и отправьте снова.',
+    backendNotReady: 'Бэкенд ИИ ещё не настроен полностью. Нужно проверить конфигурацию сервера.',
+    syncInfo: 'История чата и предпочтения синхронизируются с вашим аккаунтом.', thinking: 'RET готовит ответ…', sources: 'Источники', imageAlt: 'Изображение, созданное RET', dailyLimit: 'Дневной лимит ИИ-запросов исчерпан. Попробуйте завтра.',
   },
   en: {
     title: 'RET', online: 'AI assistant', connecting: 'Checking your account…', welcome: 'Hi! What AI tool are you looking for today?',
@@ -78,6 +108,11 @@ const copy = {
       { id: 'compare', label: 'Compare AI tools', prompt: 'Help me compare AI tools.' },
       { id: 'alternative', label: 'Find alternatives', prompt: 'Find free or cheaper alternatives to popular AI tools.' },
       { id: 'study', label: 'AI for studying', prompt: 'Find AI tools for studying, homework and explanations.' },
+      { id: 'research', label: 'Search the web', prompt: 'Research this topic on the web and cite reliable sources.' },
+      { id: 'prompt', label: 'Build a prompt', prompt: 'Create a professional, ready-to-use prompt for my task.' },
+      { id: 'image', label: 'Generate image', prompt: 'Generate an image based on my description.' },
+      { id: 'code', label: 'Write code', prompt: 'Analyze my programming task and write working code.' },
+      { id: 'workflow', label: 'Build AI workflow', prompt: 'Create a step-by-step workflow using multiple AI tools for my task.' },
     ],
     helpful: 'Helpful', notHelpful: 'Not helpful', thanks: 'Thanks! I will use your feedback to improve future recommendations.', askTask: 'What do you want to do? For example, write text, create an image, or edit a video.',
     askAlternative: 'Which AI tool or task do you want an alternative for?',
@@ -87,6 +122,13 @@ const copy = {
     alternativeHint: 'I found alternative tools for similar tasks.',
     clear: 'Clear conversation', history: 'Chat history', signedOut: 'Sign in to save personalized recommendations.',
     why: 'Why recommended', free: 'Free', freemium: 'Free + paid', paid: 'Paid',
+    compareAsk: 'Which 2–4 AI tools should I compare? Enter their names.', compareNeedMore: 'I found one tool. Enter at least one more.', compareOpened: 'Your selected tools are open in the comparison dialog.',
+    aiUnavailable: 'The AI service is temporarily unavailable. Please try again shortly.',
+    authRequired: 'Your session is invalid or has expired. Please sign in again.',
+    accountRequired: 'You must sign in with a regular account to use this feature.',
+    requestTooLarge: 'Your message is too large. Shorten it and try again.',
+    backendNotReady: 'The AI backend is not fully configured. Server configuration needs to be checked.',
+    syncInfo: 'Your chat and preferences sync with your account.', thinking: 'RET is preparing a reply…', sources: 'Sources', imageAlt: 'Image generated by RET', dailyLimit: 'Your daily AI request limit has been reached. Please try again tomorrow.',
   },
 } satisfies Record<Lang, {
   title: string; online: string; connecting: string; welcome: string; placeholder: string; send: string; empty: string;
@@ -95,27 +137,46 @@ const copy = {
   thanks: string; feedbackSaved: string; preferenceHint: string; compareHint: string;
   freeHint: string; alternativeHint: string; clear: string; history: string; signedOut: string;
   why: string; free: string; freemium: string; paid: string; askTask: string; askAlternative: string;
+  compareAsk: string; compareNeedMore: string; compareOpened: string; aiUnavailable: string;
+  authRequired: string; accountRequired: string; requestTooLarge: string; backendNotReady: string; syncInfo: string;
+  thinking: string; sources: string; imageAlt: string; dailyLimit: string;
 }>;
+
+function sanitizeSaved(value: unknown): SavedState {
+  const parsed = value && typeof value === 'object' ? value as Partial<SavedState> : {};
+  const validMessages = Array.isArray(parsed.messages) ? parsed.messages.filter((m): m is Message =>
+    !!m && typeof m.id === 'string' && (m.role === 'ret' || m.role === 'user') &&
+    typeof m.text === 'string' && m.text.length <= 4000 &&
+    (!m.matches || (Array.isArray(m.matches) && m.matches.every((name) => typeof name === 'string')))
+  ).slice(-MAX_MESSAGES) : [];
+  const messages = validMessages.map((message) => ({
+    ...message,
+    image: undefined,
+    sources: Array.isArray(message.sources)
+      ? message.sources.filter((source) => !!source && typeof source.title === 'string' && typeof source.url === 'string' && source.url.startsWith('https://')).slice(0, 8)
+      : undefined,
+  }));
+  const rawPreferences = parsed.preferences && typeof parsed.preferences === 'object' ? parsed.preferences : emptyPreferences;
+  const clean = (v: unknown) => Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string').slice(0, 30))] : [];
+  const cleanCategories = (v: unknown): Category[] => Array.isArray(v) ? [...new Set(v.filter((x): x is Category => isRETCategory(x)))] : [];
+  return {
+    messages,
+    preferences: {
+      likedCategories: cleanCategories(rawPreferences.likedCategories),
+      avoidedCategories: cleanCategories(rawPreferences.avoidedCategories),
+      likedTools: clean(rawPreferences.likedTools),
+      dislikedTools: clean(rawPreferences.dislikedTools),
+    },
+    updatedAt: typeof parsed.updatedAt === 'number' && Number.isFinite(parsed.updatedAt) ? parsed.updatedAt : 0,
+  };
+}
 
 function readSaved(uid: string): SavedState {
   try {
     const raw = localStorage.getItem(STORAGE_PREFIX + uid);
-    if (!raw) return { messages: [], preferences: emptyPreferences };
-    const parsed = JSON.parse(raw) as Partial<SavedState>;
-    const messages = Array.isArray(parsed.messages) ? parsed.messages.filter((m): m is Message =>
-      !!m && typeof m.id === 'string' && (m.role === 'ret' || m.role === 'user') &&
-      typeof m.text === 'string' && m.text.length <= 2000 &&
-      (!m.matches || (Array.isArray(m.matches) && m.matches.every((name) => typeof name === 'string')))
-    ).slice(-MAX_MESSAGES) : [];
-    const p = parsed.preferences && typeof parsed.preferences === 'object' ? parsed.preferences : emptyPreferences;
-    const clean = (v: unknown) => Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string').slice(0, 30))] : [];
-    const cleanCategories = (v: unknown): Category[] => Array.isArray(v) ? [...new Set(v.filter((x): x is Category => isRETCategory(x)))] : [];
-    return { messages, preferences: {
-      likedCategories: cleanCategories(p.likedCategories), avoidedCategories: cleanCategories(p.avoidedCategories),
-      likedTools: clean(p.likedTools), dislikedTools: clean(p.dislikedTools),
-    } };
+    return raw ? sanitizeSaved(JSON.parse(raw)) : { messages: [], preferences: emptyPreferences, updatedAt: 0 };
   } catch {
-    return { messages: [], preferences: emptyPreferences };
+    return { messages: [], preferences: emptyPreferences, updatedAt: 0 };
   }
 }
 
@@ -123,7 +184,35 @@ function saveState(uid: string, state: SavedState) {
   try { localStorage.setItem(STORAGE_PREFIX + uid, JSON.stringify(state)); } catch { /* storage unavailable */ }
 }
 
-export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
+function mentionTools(value: string, tools: Tool[]): string[] {
+  const query = value.toLocaleLowerCase();
+  return tools
+    .filter((tool) => query.includes(tool.name.toLocaleLowerCase()))
+    .sort((a, b) => b.name.length - a.name.length)
+    .map((tool) => tool.name);
+}
+
+const actionMode: Record<string, RETMode> = {
+  research: 'research', prompt: 'prompt', image: 'image', code: 'code', workflow: 'workflow',
+};
+
+function inferMode(value: string): RETMode {
+  const query = value.toLocaleLowerCase();
+  const has = (terms: string[]) => terms.some((term) => query.includes(term));
+  if (has(["search the web", "web search", "internetdan", "internetda izla", "qidirib top", "поиск в интернете", "найди в интернете", "исследуй"])) return "research";
+  if (has(["generate an image", "create an image", "draw", "rasm yarat", "rasm chiz", "tasvir yarat", "создай изображение", "нарисуй"])) return "image";
+  if (has(["write code", "debug", "programming", "kod yoz", "dasturlash", "xatoni tuzat", "напиши код", "программирование", "исправь код"])) return "code";
+  if (has(["prompt generator", "create a prompt", "make a prompt", "prompt yarat", "prompt tuz", "промпт", "промт"])) return "prompt";
+  if (has(["workflow", "multi ai", "bir nechta ai", "bosqichma bosqich", "рабочий процесс", "несколько ии"])) return "workflow";
+  return "chat";
+}
+
+const actionIcons: Record<string, typeof Sparkles> = {
+  best: Sparkles, free: Gift, compare: GitCompareArrows, alternative: RefreshCw, study: GraduationCap,
+  research: Sparkles, prompt: Sparkles, image: Sparkles, code: Sparkles, workflow: GitCompareArrows,
+};
+
+export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTools, hasCompareSelection = false }: Props) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
   const [uid, setUid] = useState<string | null>(null);
@@ -131,6 +220,21 @@ export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [preferences, setPreferences] = useState<Preferences>(emptyPreferences);
   const [hydratedUid, setHydratedUid] = useState<string | null>(null);
+  const [syncReadyUid, setSyncReadyUid] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const [comparePending, setComparePending] = useState(false);
+  const [compareCandidates, setCompareCandidates] = useState<string[]>([]);
+  const messageListRef = useRef<HTMLDivElement>(null);
+  const bottomRef = useRef<HTMLDivElement>(null);
+  const uidRef = useRef<string | null>(null);
+  const authGenerationRef = useRef(0);
+  const applyUid = (nextUid: string | null) => {
+    if (uidRef.current !== nextUid) {
+      uidRef.current = nextUid;
+      authGenerationRef.current += 1;
+    }
+    setUid(nextUid);
+  };
   const t = copy[lang];
   const canInteract = authReady && !!uid && hydratedUid === uid;
 
@@ -143,15 +247,17 @@ export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
         setAuthReady(true);
         return;
       }
+      let authEventSeen = false;
       const { data: { subscription } } = sb.auth.onAuthStateChange((_event, session) => {
         if (!alive) return;
+        authEventSeen = true;
         const user = session?.user;
-        setUid(user && !user.is_anonymous ? user.id : null);
+        applyUid(user && !user.is_anonymous ? user.id : null);
       });
       unsubscribe = () => subscription.unsubscribe();
       const userId = await currentUserId();
       if (alive) {
-        setUid(userId);
+        if (!authEventSeen) applyUid(userId);
         setAuthReady(true);
       }
     }).catch(() => {
@@ -161,45 +267,218 @@ export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
   }, []);
 
   useEffect(() => {
+    let active = true;
+    setSending(false);
+    setInput('');
+    setComparePending(false);
+    setCompareCandidates([]);
+    setSyncReadyUid(null);
     if (!uid) {
       setMessages([]);
       setPreferences(emptyPreferences);
       setHydratedUid(null);
       return;
     }
-    const saved = readSaved(uid);
-    setMessages(saved.messages);
-    setPreferences(saved.preferences);
-    setHydratedUid(uid);
+
+    const hydrate = async () => {
+      const local = readSaved(uid);
+      let selected = local;
+      let remoteReadSucceeded = false;
+      try {
+        const sb = await getSupabase();
+        if (sb) {
+          const { data, error } = await sb.from('ret_memory')
+            .select('messages, preferences, updated_at')
+            .eq('user_id', uid)
+            .maybeSingle();
+          if (!error) {
+            remoteReadSucceeded = true;
+            if (data) {
+              const remote = sanitizeSaved({
+                messages: data.messages,
+                preferences: data.preferences,
+                updatedAt: Date.parse(data.updated_at ?? '') || 0,
+              });
+              selected = local.updatedAt > remote.updatedAt ? local : remote;
+            }
+          }
+        }
+      } catch {
+        // Keep local data available, but do not overwrite server data until a read succeeds.
+      }
+      if (!active) return;
+      setMessages(selected.messages);
+      setPreferences(selected.preferences);
+      setHydratedUid(uid);
+      setSyncReadyUid(remoteReadSucceeded ? uid : null);
+    };
+
+    void hydrate();
+    return () => { active = false; };
   }, [uid]);
 
   useEffect(() => {
-    if (uid && hydratedUid === uid) saveState(uid, { messages: messages.slice(-MAX_MESSAGES), preferences });
-  }, [uid, hydratedUid, messages, preferences]);
+    if (!uid || hydratedUid !== uid) return;
+    const persistableMessages = messages.slice(-MAX_MESSAGES).map((message) => {
+      const persistable = { ...message };
+      delete persistable.image;
+      return persistable;
+    });
+    const state: SavedState = { messages: persistableMessages, preferences, updatedAt: Date.now() };
+    saveState(uid, state);
+    if (syncReadyUid !== uid) return;
+
+    const timeout = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const sb = await getSupabase();
+          if (!sb) return;
+          await sb.from('ret_memory').upsert({
+            user_id: uid,
+            messages: persistableMessages,
+            preferences,
+            updated_at: new Date(state.updatedAt).toISOString(),
+          }, { onConflict: 'user_id' });
+        } catch {
+          // Local storage remains the fallback; the next change retries account sync.
+        }
+      })();
+    }, 700);
+    return () => window.clearTimeout(timeout);
+  }, [uid, hydratedUid, syncReadyUid, messages, preferences]);
+
+  useEffect(() => {
+    if (!open) return;
+    const previousBodyOverflow = document.body.style.overflow;
+    const previousRootOverflow = document.documentElement.style.overflow;
+    const previousBodyOverscroll = document.body.style.overscrollBehavior;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overscrollBehavior = 'none';
+    return () => {
+      document.body.style.overflow = previousBodyOverflow;
+      document.documentElement.style.overflow = previousRootOverflow;
+      document.body.style.overscrollBehavior = previousBodyOverscroll;
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const frame = window.requestAnimationFrame(() => {
+      const list = messageListRef.current;
+      if (list) list.scrollTo({ top: list.scrollHeight, behavior: 'auto' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [open, messages, sending]);
 
   const addMessage = useCallback((message: Message) => {
     setMessages((current) => [...current, message].slice(-MAX_MESSAGES));
   }, []);
 
-  const reply = (value: string, actionId?: string) => {
-    if (!canInteract) return;
-    const result = findRETMatches({ query: value, actionId, tools, description, preferences });
-    const compare = actionId === 'compare';
-    const response = compare
-      ? t.compareHint
-      : result.needsAlternativeTarget ? t.askAlternative
-      : result.needsTask ? t.askTask
-      : matchesResponse(result.matches, t, result.freeOnly, result.alternative);
-    const matches = compare ? [] : result.matches.map((tool) => tool.name);
-    addMessage({ id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, role: 'user', text: value });
-    addMessage({ id: `r-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, role: 'ret', text: response, matches });
+  const reply = async (value: string, actionId?: string) => {
+    if (!canInteract || !uid || sending) return;
+    const requestUid = uid;
+    const requestGeneration = authGenerationRef.current;
+    const isCurrentRequest = () =>
+      uidRef.current === requestUid && authGenerationRef.current === requestGeneration;
+
+    const userMessage: Message = {
+      id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      role: 'user',
+      text: value,
+    };
+    addMessage(userMessage);
     setInput('');
+
+    const comparisonIntent = actionId === 'compare' || comparePending ||
+      /\b(compare|comparison|solishtir|solishtirish|taqqosla|сравни|сравнить|сравнение)\b/i.test(value);
+    if (comparisonIntent) {
+      const mentioned = mentionTools(value, tools);
+      const combined = [...new Set([...compareCandidates, ...mentioned])].slice(0, 4);
+      setCompareCandidates(combined);
+      setComparePending(true);
+      if (combined.length >= 2) {
+        onCompareTools(combined);
+        setCompareCandidates([]);
+        setComparePending(false);
+        addMessage({ id: `r-${Date.now()}`, role: 'ret', text: t.compareOpened });
+      } else {
+        addMessage({
+          id: `r-${Date.now()}`,
+          role: 'ret',
+          text: combined.length === 1 ? `${combined[0]}. ${t.compareNeedMore}` : t.compareAsk,
+        });
+      }
+      return;
+    }
+
+    setSending(true);
+    const mode: RETMode = actionMode[actionId ?? ''] ?? inferMode(value);
+    try {
+      const sb = await getSupabase();
+      if (!sb) throw new Error('RET backend is unavailable.');
+      if (!isCurrentRequest()) return;
+      const catalog = tools.slice(0, 120).map((tool) => ({
+        name: tool.name,
+        category: tool.category,
+        pricing: tool.pricing,
+        description: description(tool).slice(0, 180),
+        url: tool.url,
+        priceUSD: tool.priceUSD ?? null,
+      }));
+      const history = [
+        ...messages.slice(-13).map((message) => ({
+          role: message.role === 'ret' ? 'assistant' : 'user',
+          content: message.text.slice(0, 1800),
+        })),
+        { role: 'user', content: value },
+      ];
+      if (!isCurrentRequest()) return;
+      const { data, error } = await sb.functions.invoke('ret-assistant', {
+        body: { mode, messages: history, catalog },
+      });
+      if (!isCurrentRequest()) return;
+      if (error) throw error;
+      const result = data as RETResponse | null;
+      if (!result || result.error) throw new Error(result?.error || 'RET returned an empty response.');
+      addMessage({
+        id: `r-${Date.now()}`,
+        role: 'ret',
+        text: result.answer || (result.imageData ? t.imageAlt : t.none),
+        sources: result.citations,
+        image: result.imageData,
+      });
+    } catch (error) {
+      if (!isCurrentRequest()) return;
+      const status = typeof error === 'object' && error !== null && 'context' in error && error.context instanceof Response
+        ? error.context.status
+        : undefined;
+      const notice = status === 429 ? t.dailyLimit
+        : status === 401 ? t.authRequired
+        : status === 403 ? t.accountRequired
+        : status === 413 ? t.requestTooLarge
+        : status === 503 ? t.backendNotReady
+        : t.aiUnavailable;
+      const local = findRETMatches({ query: value, actionId, tools, description, preferences });
+      const response = local.needsAlternativeTarget ? t.askAlternative
+        : local.needsTask ? t.askTask
+        : matchesResponse(local.matches, t, local.freeOnly, local.alternative);
+      addMessage({
+        id: `r-${Date.now()}`,
+        role: 'ret',
+        text: local.matches.length ? `${response}\n\n${notice}` : notice,
+        matches: local.matches.map((tool) => tool.name),
+      });
+      console.warn('RET AI request failed:', error);
+    } finally {
+      if (isCurrentRequest()) setSending(false);
+    }
   };
 
   const send = () => {
-    if (!authReady || !uid) return;
+    if (!authReady || !uid || sending) return;
     const value = input.trim();
-    if (value) reply(value);
+    if (value) void reply(value);
   };
 
   const vote = (message: Message, value: 'up' | 'down') => {
@@ -227,7 +506,9 @@ export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
 
   const clear = () => {
     setMessages([]);
-    if (uid) saveState(uid, { messages: [], preferences });
+    setCompareCandidates([]);
+    setComparePending(false);
+    if (uid) saveState(uid, { messages: [], preferences, updatedAt: Date.now() });
   };
 
   const resolvedMessages = useMemo(() => {
@@ -241,7 +522,7 @@ export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
   return (
     <>
       {open && (
-        <section className="glass glass-strong fixed bottom-20 right-4 z-[70] flex max-h-[min(38rem,calc(100dvh-7rem))] w-[min(23rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-3xl shadow-2xl"
+        <section className={`glass glass-strong fixed right-3 z-[70] flex w-[min(23rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-3xl shadow-2xl ${hasCompareSelection ? 'bottom-[calc(8.5rem+env(safe-area-inset-bottom))] max-h-[min(34rem,calc(100dvh-11rem))]' : 'bottom-[calc(5rem+env(safe-area-inset-bottom))] max-h-[min(38rem,calc(100dvh-6rem))]'}`}
           aria-label="RET assistant">
           <header className="flex items-center gap-3 border-b border-black/10 p-4 dark:border-white/10">
             <span className="grid h-10 w-10 place-items-center rounded-full bg-violet-600 text-white"><Bot size={21} /></span>
@@ -249,11 +530,13 @@ export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
             <button type="button" onClick={clear} aria-label={t.clear} title={t.clear} className="glass-press rounded-full p-2"><RefreshCw size={15} /></button>
             <button type="button" onClick={() => setOpen(false)} aria-label={t.close} className="glass-press rounded-full p-2"><X size={17} /></button>
           </header>
-          <div className="flex-1 space-y-3 overflow-y-auto p-3" aria-live="polite">
+          <div ref={messageListRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain touch-pan-y p-3" aria-live="polite" style={{ overscrollBehaviorY: "contain", WebkitOverflowScrolling: "touch" }}>
             <div className="max-w-[90%] rounded-2xl rounded-tl-md bg-black/5 p-3 text-sm dark:bg-white/10">{t.welcome}</div>
             {resolvedMessages.map((message) => (
               <div key={message.id} className={message.role === 'user' ? 'ml-auto max-w-[90%]' : 'max-w-[97%]'}>
-                <div className={`rounded-2xl p-3 text-sm ${message.role === 'user' ? 'bg-violet-600 text-white' : 'bg-black/5 dark:bg-white/10'}`}>{message.text}</div>
+                <div className={`whitespace-pre-wrap break-words rounded-2xl p-3 text-sm ${message.role === 'user' ? 'bg-violet-600 text-white' : 'bg-black/5 dark:bg-white/10'}`}>{message.text}</div>
+                {message.image && <img src={message.image} alt={t.imageAlt} loading="lazy" className="mt-2 max-h-80 w-full rounded-2xl object-contain" />}
+                {message.sources && message.sources.length > 0 && <div className="mt-2 space-y-1 text-xs"><p className="font-semibold text-zinc-500">{t.sources}</p>{message.sources.map((source) => <a key={source.url} href={source.url} target="_blank" rel="noopener noreferrer" className="block break-all text-accent-600 underline dark:text-accent-300">{source.title || source.url}</a>)}</div>}
                 {message.matches && message.matches.length > 0 && (
                   <div className="mt-2 space-y-2">
                     {message.matches.map((name) => {
@@ -278,10 +561,12 @@ export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
                 )}
               </div>
             ))}
+            {sending && <div className="max-w-[90%] rounded-2xl rounded-tl-md bg-black/5 p-3 text-sm text-zinc-600 dark:bg-white/10 dark:text-zinc-300">{t.thinking}</div>}
+            <div ref={bottomRef} aria-hidden="true" className="h-px w-full" />
             {resolvedMessages.length === 0 && (
               <div className="space-y-2">
                 <p className="px-1 text-xs text-zinc-500">{t.empty}</p>
-                <p className="px-1 text-xs text-zinc-500">{uid ? t.preferenceHint : t.signedOut}</p>
+                <p className="px-1 text-xs text-zinc-500">{uid ? t.syncInfo : t.signedOut}</p>
                 <p className="px-1 text-xs font-medium text-zinc-500">{t.quick}</p>
 
               </div>
@@ -289,26 +574,26 @@ export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
           </div>
           <div className="border-t border-black/10 px-3 pt-2 dark:border-white/10">
             <p className="mb-2 text-[11px] font-medium text-zinc-500">{t.quick}</p>
-            <div className="flex gap-2 overflow-x-auto pb-2">
-              {t.actions.map((action, index) => {
-                const Icon = [Sparkles, Gift, GitCompareArrows, RefreshCw, GraduationCap][index];
-                return <button key={action.id} type="button" disabled={!canInteract} onClick={() => reply(action.prompt, action.id)}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-black/10 px-3 py-2 text-xs transition-colors hover:bg-violet-500/10 disabled:cursor-wait disabled:opacity-50 dark:border-white/10">
+            <div className="flex gap-2 overflow-x-auto overscroll-x-contain pb-2">
+              {t.actions.map((action) => {
+                const Icon = actionIcons[action.id] ?? Sparkles;
+                return <button key={action.id} type="button" disabled={!canInteract || sending} onClick={() => void reply(action.prompt, action.id)}
+                  className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-black/10 px-3 py-2 text-xs transition-colors hover:bg-violet-500/10 disabled:cursor-wait disabled:opacity-50 dark:border-white/10">
                   <Icon size={13} className="text-violet-500" />{action.label}
                 </button>;
               })}
             </div>
           </div>
-          <form className="flex items-center gap-2 border-t border-black/10 p-3 dark:border-white/10" onSubmit={(event) => { event.preventDefault(); send(); }}>
+          <form className="flex min-w-0 items-center gap-2 border-t border-black/10 p-3 dark:border-white/10" onSubmit={(event) => { event.preventDefault(); send(); }}>
             <input value={input} onChange={(event) => setInput(event.target.value)} placeholder={t.placeholder}
-              disabled={!authReady || !uid} className="min-w-0 flex-1 rounded-full bg-black/5 px-4 py-3 text-sm outline-none disabled:opacity-60 dark:bg-white/10" />
-            <button type="submit" disabled={!canInteract || !input.trim()} aria-label={t.send}
-              className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-violet-600 text-white disabled:opacity-40"><Send size={16} /></button>
+              disabled={!authReady || !uid || sending} className="min-h-11 min-w-0 flex-1 rounded-full bg-black/5 px-4 py-3 text-sm outline-none disabled:opacity-60 dark:bg-white/10" />
+            <button type="submit" disabled={!canInteract || sending || !input.trim()} aria-label={t.send}
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-violet-600 text-white disabled:opacity-40"><Send size={16} /></button>
           </form>
         </section>
       )}
       <button type="button" onClick={() => setOpen((value) => !value)} aria-label="Open RET assistant"
-        className="fixed bottom-4 right-4 z-[70] grid h-14 w-14 place-items-center rounded-full border border-white/30 bg-violet-600 text-white shadow-xl transition-transform hover:scale-105"
+        className={`fixed right-4 z-[70] grid h-14 w-14 place-items-center rounded-full border border-white/30 bg-violet-600 text-white shadow-xl transition-transform hover:scale-105 ${hasCompareSelection ? 'bottom-[calc(8.5rem+env(safe-area-inset-bottom))]' : 'bottom-[calc(1rem+env(safe-area-inset-bottom))]'}`}
         title="RET">
         {open ? <X size={23} /> : <span className="text-sm font-bold tracking-wide">RET</span>}
       </button>
