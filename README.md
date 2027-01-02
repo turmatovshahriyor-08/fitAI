@@ -39,6 +39,19 @@ The "Works without VPN" and "Local payment" filters appear on their own as soon 
 
 The Google button links an existing anonymous session to Google where supported, preserving the user's existing review ownership.
 
+## Apple sign-in (Supabase)
+
+The sign-in screen uses Supabase's browser OAuth flow for Apple. This works in browsers on iPhone, iPad, Android, Windows and Mac; it is not a native iOS/Android SDK integration.
+
+1. In Apple Developer, enable **Sign in with Apple** on the primary App ID and create a **Services ID** associated with that App ID.
+2. Configure the Services ID website settings with the Supabase project domain and its callback URL: `https://<project-ref>.supabase.co/auth/v1/callback`.
+3. Create a Sign in with Apple key. Keep the `.p8` file private; note the Apple Team ID, Key ID and Services ID, then generate the client-secret JWT for Supabase.
+4. In Supabase **Authentication → Sign In / Providers → Apple**, enable Apple and enter the Services ID and generated client secret.
+5. In Supabase **Authentication → URL Configuration**, allow the deployed fitAI URL: `https://turmatovshahriyor-08.github.io/fitAI/`.
+6. Register the email sender domain with Apple's private email relay service when sending email to users who choose **Hide My Email**.
+
+Apple OAuth does not return the user's full name to this web flow. The Apple client-secret JWT must be regenerated every 6 months using the saved private key; keep the `.p8` file in a secure password manager or other protected storage, never in GitHub or frontend code.
+
 ## Top AI and Trending AI
 - **Top AI**: the 10 most visited AI tools worldwide (Semrush, Oct 2026). Chatbot shares come from Similarweb (Nov 2026); both are set by hand in `src/data.ts` (`topRank`, `webShare`).
 - **Trending AI**: places 1-10 from fitAI visitors' own reviews. Score = average rating pulled toward the overall mean (weight of 3 reviews). It uses the shared reviews table, so no extra setup.
