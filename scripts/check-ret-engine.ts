@@ -23,7 +23,7 @@ const ruFree = run('Найди бесплатные AI инструменты');
 assert.ok(ruFree.matches.length > 0, 'Russian free request should return matches');
 assert.ok(ruFree.matches.every((tool) => tool.pricing !== 'paid'), 'Russian free request must exclude paid tools');
 
-const video = run('Menga video montaj uchun AI kerak');
+const video = run('Ish uchun video montaj AI kerak');
 assert.ok(video.matches.length > 0, 'video request should return matches');
 assert.ok(video.matches.every((tool) => tool.category === 'video'), 'video request must stay in the video category');
 
@@ -39,5 +39,8 @@ assert.equal(unspecifiedAlternative.matches.length, 0, 'unspecified alternative 
 const falseCategoryMatch = run('I need a webbing tool');
 assert.equal(falseCategoryMatch.matches.length, 0, 'partial substring must not trigger the web category');
 assert.equal(falseCategoryMatch.needsTask, true, 'unclear request should ask for a concrete task');
+
+const genericModel = run('Which AI model is best?');
+assert.ok(genericModel.matches.every((tool) => tool.category !== '3d'), 'generic model wording must not be mistaken for 3D');
 
 console.log('RET engine checks passed: Uzbek/Russian free filters, category matching, alternatives and clarification.');
