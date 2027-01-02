@@ -1,4 +1,4 @@
-import { createSupabaseContext } from "npm:@supabase/server@^1";
+import { createSupabaseContext } from "@supabase/server";
 
 type RETMode = "chat" | "research" | "prompt" | "code" | "workflow" | "image";
 type ChatMessage = { role: "user" | "assistant"; content: string };
