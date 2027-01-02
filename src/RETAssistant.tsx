@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Bot, Send, X, ExternalLink, ThumbsUp, ThumbsDown, Sparkles, GitCompareArrows, Gift, RefreshCw, GraduationCap } from 'lucide-react';
 import { currentUserId, getSupabaseIdle } from './supabase';
-import type { Lang, Tool } from './data';
+import type { Category, Lang, Tool } from './data';
 
 interface Props {
   tools: Tool[];
@@ -93,7 +93,7 @@ const copy = {
   why: string; free: string; freemium: string; paid: string; askTask: string;
 }>;
 
-const terms: Record<string, string[]> = {
+const terms: Record<Category, string[]> = {
   chat: ['chat', 'chatbot', 'assistant', 'yordamchi', 'suhbat', 'чат', 'ассистент', 'бот', 'savol', 'общение'],
   image: ['image', 'picture', 'photo', 'rasm', 'surat', 'изображение', 'картинка', 'фото'],
   coding: ['coding', 'code', 'programming', 'kod', 'dasturlash', 'программирование', 'код', 'website', 'web'],
