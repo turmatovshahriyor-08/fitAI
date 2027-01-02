@@ -367,7 +367,7 @@ button, a, select { touch-action: manipulation; }
   opacity: 0;
   transform: scale(0.35) rotate(-16deg);
   transform-origin: center;
-  animation: ret-avatar-pop 420ms cubic-bezier(0.18, 1.28, 0.42, 1) 190ms both;
+  animation: ret-avatar-pop 420ms cubic-bezier(0.18, 1.28, 0.42, 1) 410ms both;
 }
 
 .ret-bot-avatar::after {
@@ -379,7 +379,7 @@ button, a, select { touch-action: manipulation; }
   border-radius: 9999px;
   opacity: 0;
   pointer-events: none;
-  animation: ret-avatar-ring 620ms ease-out 280ms 1 both;
+  animation: ret-avatar-ring 620ms ease-out 500ms 1 both;
 }
 
 @keyframes ret-avatar-pop {
@@ -397,13 +397,13 @@ button, a, select { touch-action: manipulation; }
 .ret-chat-greeting {
   opacity: 0;
   transform: translate3d(0, 7px, 0);
-  animation: ret-chat-content-enter 280ms ease-out 330ms both;
+  animation: ret-chat-content-enter 280ms ease-out 850ms both;
 }
 
 .ret-chat-actions {
   opacity: 0;
   transform: translate3d(0, 7px, 0);
-  animation: ret-chat-content-enter 280ms ease-out 390ms both;
+  animation: ret-chat-content-enter 280ms ease-out 930ms both;
 }
 
 @keyframes ret-chat-content-enter {
@@ -436,7 +436,7 @@ button, a, select { touch-action: manipulation; }
 .ret-bot-wave-arm {
   transform-box: view-box;
   transform-origin: 34px 27px;
-  animation: ret-robot-wave 1.55s cubic-bezier(0.42, 0, 0.58, 1) 620ms 3;
+  animation: ret-robot-wave 1.55s cubic-bezier(0.42, 0, 0.58, 1) 850ms 3;
 }
 .ret-bot-avatar:hover .ret-bot-wave-arm,
 .ret-bot-avatar:focus-visible .ret-bot-wave-arm {
