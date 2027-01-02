@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Bot, Send, X, ExternalLink, ThumbsUp, ThumbsDown, Sparkles, GitCompareArrows, Gift, RefreshCw, GraduationCap } from 'lucide-react';
 import { currentUserId, getSupabaseIdle } from './supabase';
 import type { Category, Lang, Tool } from './data';
+import { findRETMatches, isRETCategory } from './retEngine';
 
 interface Props {
   tools: Tool[];
@@ -37,6 +38,7 @@ const copy = {
       { id: 'study', label: 'O‘qish uchun AI', prompt: 'O‘qish, uy vazifasi va tushuntirish uchun AI top.' },
     ],
     helpful: 'Foydali', notHelpful: 'Foydali emas', thanks: 'Rahmat! Keyingi tavsiyalarimni fikringizga moslayman.', askTask: 'Qaysi ishni bajarmoqchisiz? Masalan, matn yozish, rasm yaratish yoki video montaj.',
+    askAlternative: 'Qaysi AI vositasi yoki qaysi vazifa uchun muqobil izlayapsiz?',
     feedbackSaved: 'Fikringiz saqlandi.', preferenceHint: 'RET sizning tanlovlaringizni shu qurilmada, hisobingiz bo‘yicha saqlaydi.',
     compareHint: 'Solishtirish uchun 2–4 ta AI tanlab, yuqoridagi Solishtirish tugmasidan foydalaning.',
     freeHint: 'Bepul yoki bepul rejasi mavjud vositalarni ajratdim.',
@@ -57,6 +59,7 @@ const copy = {
       { id: 'study', label: 'ИИ для учёбы', prompt: 'Найди ИИ для учёбы, домашних заданий и объяснений.' },
     ],
     helpful: 'Полезно', notHelpful: 'Не полезно', thanks: 'Спасибо! Учту ваш отзыв в следующих рекомендациях.', askTask: 'Какую задачу вы хотите выполнить? Например, написать текст, создать изображение или смонтировать видео.',
+    askAlternative: 'Для какого ИИ-инструмента или задачи вы ищете альтернативу?',
     feedbackSaved: 'Ваш отзыв сохранён.', preferenceHint: 'RET хранит ваши предпочтения на этом устройстве отдельно для вашего аккаунта.',
     compareHint: 'Выберите 2–4 ИИ-инструмента и нажмите кнопку «Сравнить» на странице.',
     freeHint: 'Я отобрал инструменты с бесплатным тарифом.',
@@ -77,6 +80,7 @@ const copy = {
       { id: 'study', label: 'AI for studying', prompt: 'Find AI tools for studying, homework and explanations.' },
     ],
     helpful: 'Helpful', notHelpful: 'Not helpful', thanks: 'Thanks! I will use your feedback to improve future recommendations.', askTask: 'What do you want to do? For example, write text, create an image, or edit a video.',
+    askAlternative: 'Which AI tool or task do you want an alternative for?',
     feedbackSaved: 'Your feedback has been saved.', preferenceHint: 'RET stores your preferences on this device, separately for your account.',
     compareHint: 'Select 2–4 AI tools and use the Compare button on the page.',
     freeHint: 'I filtered for tools that offer a free plan.',
@@ -90,39 +94,8 @@ const copy = {
   actions: { id: string; label: string; prompt: string }[]; helpful: string; notHelpful: string;
   thanks: string; feedbackSaved: string; preferenceHint: string; compareHint: string;
   freeHint: string; alternativeHint: string; clear: string; history: string; signedOut: string;
-  why: string; free: string; freemium: string; paid: string; askTask: string;
+  why: string; free: string; freemium: string; paid: string; askTask: string; askAlternative: string;
 }>;
-
-const terms: Record<Category, string[]> = {
-  chat: ['chat', 'chatbot', 'assistant', 'yordamchi', 'suhbat', 'чат', 'ассистент', 'бот', 'savol', 'общение'],
-  image: ['image', 'picture', 'photo', 'rasm', 'surat', 'изображение', 'картинка', 'фото'],
-  coding: ['coding', 'code', 'programming', 'kod', 'dasturlash', 'программирование', 'код', 'website', 'web'],
-  video: ['video', 'ролик', 'видео', 'montaj', 'монтаж'],
-  audio: ['audio', 'voice', 'sound', 'ovoz', 'голос', 'звук', 'music', 'музыка', 'musiqa'],
-  productivity: ['productivity', 'ish', 'office', 'производительность', 'офис', 'document'],
-  writing: ['writing', 'write', 'yozish', 'matn', 'писать', 'текст', 'essay', 'esse'],
-  research: ['research', 'tadqiqot', 'izlanish', 'поиск', 'исследование'],
-  design: ['design', 'dizayn', 'дизайн', 'ui', 'ux', 'interface'],
-  marketing: ['marketing', 'маркетинг', 'reklama', 'реклама'],
-  education: ['education', 'study', 'learning', 'ta’lim', 'o‘qish', 'учёба', 'обучение', 'homework', 'учиться'],
-  automation: ['automation', 'avtomatlashtirish', 'автоматизация'],
-  data: ['data', 'analytics', 'tahlil', 'данные', 'аналитика', 'excel', 'sql'],
-  translation: ['translation', 'translate', 'tarjima', 'перевод'],
-  cybersecurity: ['cybersecurity', 'security', 'kiberxavfsizlik', 'кибербезопасность', 'pentest'],
-  presentation: ['presentation', 'slides', 'taqdimot', 'презентация', 'слайды'],
-  '3d': ['3d', 'three dimensional', '3д', 'трёхмерный', 'model'],
-  business: ['business', 'biznes', 'бизнес'],
-};
-
-function normalize(value: string) {
-  return value.toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-    .replace(/[’‘']/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-}
-
-function containsTerm(query: string, term: string) {
-  const normalized = normalize(term);
-  return normalized.length > 0 && (` ${query} `).includes(` ${normalized} `);
-}
 
 function readSaved(uid: string): SavedState {
   try {
@@ -136,7 +109,7 @@ function readSaved(uid: string): SavedState {
     ).slice(-MAX_MESSAGES) : [];
     const p = parsed.preferences && typeof parsed.preferences === 'object' ? parsed.preferences : emptyPreferences;
     const clean = (v: unknown) => Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string').slice(0, 30))] : [];
-    const cleanCategories = (v: unknown): Category[] => Array.isArray(v) ? [...new Set(v.filter((x): x is Category => typeof x === 'string' && Object.prototype.hasOwnProperty.call(terms, x)))] : [];
+    const cleanCategories = (v: unknown): Category[] => Array.isArray(v) ? [...new Set(v.filter((x): x is Category => isRETCategory(x)))] : [];
     return { messages, preferences: {
       likedCategories: cleanCategories(p.likedCategories), avoidedCategories: cleanCategories(p.avoidedCategories),
       likedTools: clean(p.likedTools), dislikedTools: clean(p.dislikedTools),
@@ -198,36 +171,14 @@ export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
   }, []);
 
   const reply = (value: string, actionId?: string) => {
-    const q = normalize(value);
-    const freeOnly = actionId === 'free' || /(?:^|\s)(?:free|bepul|tekin|besplat\p{L}*|бесплат\p{L}*)(?:\s|$)/u.test(q);
-    const alternative = actionId === 'alternative' || /(?:^|\s)(?:alternative|muqobil|orniga|oxshash|boshqa|alternativ|аналог\p{L}*|замен\p{L}*)(?:\s|$)/u.test(q);
+    const result = findRETMatches({ query: value, actionId, tools, description, preferences });
     const compare = actionId === 'compare';
-    const categories = Object.entries(terms)
-      .filter(([, words]) => words.some((word) => containsTerm(q, word)))
-      .map(([category]) => category);
-    const words = q.split(' ').filter((word) => word.length > 2);
-    const scored = tools.map((tool) => {
-      const searchable = normalize(tool.name + ' ' + description(tool));
-      const searchableWords = new Set(searchable.split(' '));
-      const overlap = words.filter((word) => searchableWords.has(word)).length;
-      const liked = preferences.likedCategories.includes(tool.category) ? 1.5 : 0;
-      const avoided = preferences.avoidedCategories.includes(tool.category) ? 2.5 : 0;
-      const likedTool = preferences.likedTools.includes(tool.name) ? 2 : 0;
-      const dislikedTool = preferences.dislikedTools.includes(tool.name) ? 3 : 0;
-      const categoryScore = categories.includes(tool.category) ? 4 : 0;
-      const priceScore = freeOnly && tool.pricing === 'free' ? 4 : freeOnly && tool.pricing === 'freemium' ? 2 : 0;
-      return { tool, score: overlap + categoryScore + priceScore + liked + likedTool - avoided - dislikedTool, overlap };
-    }).filter(({ tool, overlap }) => {
-      if (freeOnly && tool.pricing === 'paid') return false;
-      if (categories.length) return categories.includes(tool.category);
-      return overlap > 0 || freeOnly || alternative;
-    }).sort((a, b) => b.score - a.score).slice(0, 3).map(({ tool }) => tool);
-
-    const needsGoal = !compare && !categories.length && !freeOnly && !alternative && scored.length === 0;
     const response = compare
       ? t.compareHint
-      : needsGoal ? t.askTask : matchesResponse(scored, t, freeOnly, alternative);
-    const matches = compare ? [] : scored.map((tool) => tool.name);
+      : result.needsAlternativeTarget ? t.askAlternative
+      : result.needsTask ? t.askTask
+      : matchesResponse(result.matches, t, result.freeOnly, result.alternative);
+    const matches = compare ? [] : result.matches.map((tool) => tool.name);
     addMessage({ id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, role: 'user', text: value });
     addMessage({ id: `r-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, role: 'ret', text: response, matches });
     setInput('');
