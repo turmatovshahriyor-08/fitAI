@@ -125,7 +125,7 @@ export function AuthControls({ t, lang, onLangChange, dark, onToggleTheme, onOpe
     <div className="relative">
       <button ref={buttonRef} type="button" onClick={() => (menuOpen ? closeMenu() : openMenu())} aria-haspopup="menu" aria-expanded={menuOpen}
         aria-label={settingsLabel} title={settingsLabel}
-        className="glass glass-press inline-flex h-11 w-11 shrink-0 items-center justify-center gap-0 rounded-full px-0 text-sm font-semibold sm:h-auto sm:w-auto sm:gap-2 sm:px-4">
+        className="glass glass-press inline-flex h-11 w-11 shrink-0 items-center justify-center gap-0 rounded-full px-0 text-sm font-semibold sm:w-auto sm:gap-2 sm:px-4">
         <Settings size={16} />
         <span className="hidden sm:inline">{settingsLabel}</span>
         <ChevronDown size={15} className={`hidden sm:block ${menuOpen ? 'rotate-180 transition-transform' : 'transition-transform'}`} />
