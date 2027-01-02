@@ -187,8 +187,8 @@ async function handler(request: Request): Promise<Response> {
   if (authError || !context?.userClaims?.id) {
     return jsonResponse(request, { error: "AUTH_REQUIRED" }, 401);
   }
-  const claims = isRecord(context.jwtClaims) ? context.jwtClaims : {};
-  if (claims.is_anonymous === true) {
+  const anonymousClaim = (context.jwtClaims as { is_anonymous?: unknown } | null)?.is_anonymous;
+  if (anonymousClaim === true) {
     return jsonResponse(request, { error: "REAL_ACCOUNT_REQUIRED" }, 403);
   }
 
