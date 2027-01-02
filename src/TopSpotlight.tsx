@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
-import { fmtUsd, planDisplayName, planDisplayPrice, type Tool } from './data';
+import { fmtUsd, type Tool } from './data';
 import { Stars } from './Reviews';
 import { ToolLogo } from './ToolLogo';
+
+const displayPlanName = (name: string) => {
+  const match = /^Pro (100|200|500)$/.exec(name.trim());
+  return match ? 'Pro · Tier ' + match[1] : name;
+};
+const displayPlanPrice = (usd: number) => String.fromCharCode(36) + fmtUsd(usd) + '/mo';
 
 const INTERVAL = 5200; // a little more breathing room between slides
 const LEAVE_MS = 1300;
@@ -54,7 +60,7 @@ function Slide({ tool, index, t, describe, stats, leaving, onOpen }: SlideProps)
         <span className="mt-2 flex flex-wrap items-center gap-1.5">
           {tool.plans ? tool.plans.map((pl) => (
             <span key={pl.name} className="rounded-full bg-white/60 px-2.5 py-1 text-xs text-zinc-800 dark:bg-white/10 dark:text-zinc-100">
-              {planDisplayName(pl.name)} <b className="font-semibold">{planDisplayPrice(pl.usd)}</b>
+              {displayPlanName(pl.name)} <b className="font-semibold">{displayPlanPrice(pl.usd)}</b>
             </span>
           )) : (
             <span className="rounded-full bg-white/60 px-2.5 py-1 text-xs font-medium text-zinc-800 dark:bg-white/10 dark:text-zinc-100">
