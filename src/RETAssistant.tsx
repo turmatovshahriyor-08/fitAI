@@ -17,7 +17,7 @@ type Message = {
   matches?: string[];
   feedback?: 'up' | 'down';
 };
-type Preferences = { likedCategories: string[]; avoidedCategories: string[]; likedTools: string[]; dislikedTools: string[] };
+type Preferences = { likedCategories: Category[]; avoidedCategories: Category[]; likedTools: string[]; dislikedTools: string[] };
 type SavedState = { messages: Message[]; preferences: Preferences };
 const emptyPreferences: Preferences = { likedCategories: [], avoidedCategories: [], likedTools: [], dislikedTools: [] };
 const STORAGE_PREFIX = 'fitai-ret-v2:';
@@ -131,8 +131,9 @@ function readSaved(uid: string): SavedState {
     ).slice(-MAX_MESSAGES) : [];
     const p = parsed.preferences && typeof parsed.preferences === 'object' ? parsed.preferences : emptyPreferences;
     const clean = (v: unknown) => Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string').slice(0, 30))] : [];
+    const cleanCategories = (v: unknown): Category[] => Array.isArray(v) ? [...new Set(v.filter((x): x is Category => typeof x === 'string' && x in terms))] : [];
     return { messages, preferences: {
-      likedCategories: clean(p.likedCategories), avoidedCategories: clean(p.avoidedCategories),
+      likedCategories: cleanCategories(p.likedCategories), avoidedCategories: cleanCategories(p.avoidedCategories),
       likedTools: clean(p.likedTools), dislikedTools: clean(p.dislikedTools),
     } };
   } catch {
