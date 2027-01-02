@@ -72,11 +72,11 @@ begin
     return false;
   end if;
 
-  insert into public.ret_ai_usage (user_id, quota_day, request_count)
+  insert into public.ret_ai_usage as current_usage (user_id, quota_day, request_count)
   values (v_user_id, (now() at time zone 'utc')::date, 1)
   on conflict (user_id, quota_day)
   do update set
-    request_count = public.ret_ai_usage.request_count + 1,
+    request_count = current_usage.request_count + 1,
     updated_at = now()
   returning request_count into v_request_count;
 
