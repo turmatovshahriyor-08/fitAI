@@ -377,18 +377,18 @@ export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTo
     try {
       const sb = await getSupabase();
       if (!sb) throw new Error('RET backend is unavailable.');
-      const catalog = tools.slice(0, 160).map((tool) => ({
+      const catalog = tools.slice(0, 120).map((tool) => ({
         name: tool.name,
         category: tool.category,
         pricing: tool.pricing,
-        description: description(tool).slice(0, 240),
+        description: description(tool).slice(0, 180),
         url: tool.url,
         priceUSD: tool.priceUSD ?? null,
       }));
       const history = [
-        ...messages.slice(-14).map((message) => ({
+        ...messages.slice(-8).map((message) => ({
           role: message.role === 'ret' ? 'assistant' : 'user',
-          content: message.text,
+          content: message.text.slice(0, 1800),
         })),
         { role: 'user', content: value },
       ];
