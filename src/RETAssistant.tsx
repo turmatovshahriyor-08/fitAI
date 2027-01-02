@@ -522,16 +522,16 @@ export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTo
   return (
     <>
       {open && (
-        <section className={`glass glass-strong fixed right-3 z-[70] flex w-[min(23rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-3xl shadow-2xl ${hasCompareSelection ? 'bottom-[calc(8.5rem+env(safe-area-inset-bottom))] max-h-[min(34rem,calc(100dvh-11rem))]' : 'bottom-[calc(5rem+env(safe-area-inset-bottom))] max-h-[min(38rem,calc(100dvh-6rem))]'}`}
+        <section className={`ret-chat-panel is-open glass glass-strong fixed right-3 z-[70] flex w-[min(23rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-3xl shadow-2xl ${hasCompareSelection ? 'bottom-[calc(8.5rem+env(safe-area-inset-bottom))] max-h-[min(34rem,calc(100dvh-11rem))]' : 'bottom-[calc(5rem+env(safe-area-inset-bottom))] max-h-[min(38rem,calc(100dvh-6rem))]'}`}
           aria-label="RET assistant">
           <header className="flex items-center gap-3 border-b border-black/10 p-4 dark:border-white/10">
-            <span className="grid h-10 w-10 place-items-center rounded-full bg-violet-600 text-white"><Bot size={21} /></span>
+            <span className="ret-bot-avatar grid h-10 w-10 place-items-center rounded-full bg-violet-600 text-white"><Bot size={21} /></span>
             <span className="min-w-0 flex-1"><b className="block">{t.title}</b><span className="text-xs text-emerald-600">{authReady ? t.online : t.connecting}</span></span>
             <button type="button" onClick={clear} aria-label={t.clear} title={t.clear} className="glass-press rounded-full p-2"><RefreshCw size={15} /></button>
             <button type="button" onClick={() => setOpen(false)} aria-label={t.close} className="glass-press rounded-full p-2"><X size={17} /></button>
           </header>
           <div ref={messageListRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain touch-pan-y p-3" aria-live="polite" style={{ overscrollBehaviorY: "contain", WebkitOverflowScrolling: "touch" }}>
-            <div className="max-w-[90%] rounded-2xl rounded-tl-md bg-black/5 p-3 text-sm dark:bg-white/10">{t.welcome}</div>
+            <div className="ret-chat-greeting max-w-[90%] rounded-2xl rounded-tl-md bg-black/5 p-3 text-sm dark:bg-white/10">{t.welcome}</div>
             {resolvedMessages.map((message) => (
               <div key={message.id} className={message.role === 'user' ? 'ml-auto max-w-[90%]' : 'max-w-[97%]'}>
                 <div className={`whitespace-pre-wrap break-words rounded-2xl p-3 text-sm ${message.role === 'user' ? 'bg-violet-600 text-white' : 'bg-black/5 dark:bg-white/10'}`}>{message.text}</div>
@@ -572,7 +572,7 @@ export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTo
               </div>
             )}
           </div>
-          <div className="border-t border-black/10 px-3 pt-2 dark:border-white/10">
+          <div className="ret-chat-actions border-t border-black/10 px-3 pt-2 dark:border-white/10">
             <p className="mb-2 text-[11px] font-medium text-zinc-500">{t.quick}</p>
             <div className="flex gap-2 overflow-x-auto overscroll-x-contain pb-2">
               {t.actions.map((action) => {
