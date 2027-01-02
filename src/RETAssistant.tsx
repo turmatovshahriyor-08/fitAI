@@ -164,13 +164,14 @@ export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
     let unsubscribe: (() => void) | undefined;
     getSupabaseIdle().then(async (sb) => {
       if (!sb || !alive) return;
-      const userId = await currentUserId();
-      if (alive) setUid(userId);
       const { data: { subscription } } = sb.auth.onAuthStateChange((_event, session) => {
+        if (!alive) return;
         const user = session?.user;
         setUid(user && !user.is_anonymous ? user.id : null);
       });
       unsubscribe = () => subscription.unsubscribe();
+      const userId = await currentUserId();
+      if (alive) setUid(userId);
     }).catch(() => undefined);
     return () => { alive = false; unsubscribe?.(); };
   }, []);
@@ -265,10 +266,13 @@ export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
     if (uid) saveState(uid, { messages: [], preferences });
   };
 
-  const resolvedMessages = useMemo(() => messages.map((message) => ({
-    ...message,
-    matches: message.matches?.filter((name) => tools.some((tool) => tool.name === name)),
-  })), [messages]);
+  const resolvedMessages = useMemo(() => {
+    if (!uid || hydratedUid !== uid) return [];
+    return messages.map((message) => ({
+      ...message,
+      matches: message.matches?.filter((name) => tools.some((tool) => tool.name === name)),
+    }));
+  }, [messages, tools, uid, hydratedUid]);
 
   return (
     <>
