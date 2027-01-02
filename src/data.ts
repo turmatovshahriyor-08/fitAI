@@ -30,6 +30,15 @@ export interface Tool {
 
 export const fmtUsd = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
 
+/** Make Pro tier names distinct from their monthly price in compact plan badges. */
+export const planDisplayName = (name: string) => {
+  const match = /^Pro (100|200|500)$/.exec(name.trim());
+  return match ? `Pro · Tier ${match[1]}` : name;
+};
+
+/** All listed subscription prices are monthly USD amounts. */
+export const planDisplayPrice = (usd: number) => `${fmtUsd(usd)}/mo`;
+
 export const slugify = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 export const tools: Tool[] = [
