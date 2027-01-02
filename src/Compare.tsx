@@ -49,22 +49,46 @@ export function CompareDialog({ items, lang, stats, t, description, escEnabled, 
   const td = 'min-w-[11rem] p-3 align-top text-sm';
   const row = 'border-t border-white/40 dark:border-white/10';
   const retText = {
-    uz: { intro: 'RET tavsiyasi', lead: 'Men', because: 'ni tavsiya qilaman, chunki', rating: 'foydalanuvchilar bahosi yuqoriroq', price: 'narxi nisbatan qulayroq', balance: 'tanlangan vositalar ichida yaxshi muvozanat taklif qiladi', noData: 'Bu tanlovda reyting va narx bo‘yicha eng maqbul variant.', join: ' va ' },
-    ru: { intro: 'Рекомендация RET', lead: 'Я рекомендую', because: ', потому что', rating: 'у него выше оценка пользователей', price: 'у него более доступная цена', balance: 'он предлагает хороший баланс среди выбранных инструментов', noData: 'Это наиболее подходящий вариант по рейтингу и цене среди выбранных.', join: ' и ' },
-    en: { intro: 'RET recommendation', lead: 'I recommend', because: 'because', rating: 'it has a stronger user rating', price: 'it is more affordable', balance: 'it offers a good balance among the selected tools', noData: 'It is the strongest overall option by rating and price among the selected tools.', join: ' and ' },
+    uz: {
+      intro: 'RET tahlili', lead: 'Tanlanganlar ichida eng maqbul tanlov:', because: 'Sabablar:',
+      rating: 'foydalanuvchilar bahosi', priceFree: 'bepul rejasi bor', priceFreemium: 'bepul va pullik rejalar mavjud',
+      open: 'ochiq kodli', balance: 'reyting, narx va imkoniyatlar muvozanati',
+      basis: 'Tavsiya reytinglar, narx toifasi va ochiq kod holati asosida hisoblandi.',
+      noRating: 'Reytinglar hali yetarli emas; narx va imkoniyatlar asosiy mezon bo‘ldi.',
+    },
+    ru: {
+      intro: 'Анализ RET', lead: 'Лучший общий выбор среди выбранных:', because: 'Почему:',
+      rating: 'оценка пользователей', priceFree: 'есть бесплатный тариф', priceFreemium: 'есть бесплатный и платный тарифы',
+      open: 'открытый исходный код', balance: 'баланс рейтинга, цены и возможностей',
+      basis: 'Рекомендация рассчитана по оценкам, ценовой категории и открытости кода.',
+      noRating: 'Пока недостаточно оценок; основными критериями стали цена и возможности.',
+    },
+    en: {
+      intro: 'RET analysis', lead: 'Best overall choice among the selected tools:', because: 'Why:',
+      rating: 'user rating', priceFree: 'has a free plan', priceFreemium: 'offers free and paid plans',
+      open: 'open source', balance: 'balance of rating, price and features',
+      basis: 'The recommendation considers ratings, pricing tier and open-source status.',
+      noRating: 'There are not enough ratings yet; price and features carried more weight.',
+    },
   }[lang];
-  const recommendation = [...items].sort((a, b) => {
-    const ar = stats(a.name), br = stats(b.name);
-    const aScore = (ar.count ? ar.avg * 2 + Math.log1p(ar.count) : 0) - priceRank[a.pricing] * 0.35;
-    const bScore = (br.count ? br.avg * 2 + Math.log1p(br.count) : 0) - priceRank[b.pricing] * 0.35;
-    return bScore - aScore;
-  })[0];
+  const scoreTool = (tool: Tool) => {
+    const review = stats(tool.name);
+    // Smooth low-volume ratings toward a neutral baseline so one review cannot dominate.
+    const stableRating = review.count ? ((review.avg * review.count) + (3.8 * 3)) / (review.count + 3) : 3.8;
+    const pricingScore = tool.pricing === 'free' ? 0.9 : tool.pricing === 'freemium' ? 0.55 : 0.15;
+    const openScore = tool.openSource ? 0.2 : 0;
+    const pricePenalty = tool.priceUSD ? Math.min(tool.priceUSD, 100) / 100 * 0.25 : 0;
+    return stableRating + pricingScore + openScore - pricePenalty;
+  };
+  const ranked = [...items].sort((a, b) => scoreTool(b) - scoreTool(a));
+  const recommendation = ranked[0];
   const recommendationStats = recommendation ? stats(recommendation.name) : { avg: 0, count: 0 };
-  const reasons = [
-    ...(recommendationStats.count ? [retText.rating] : []),
-    ...(recommendation?.pricing === 'free' ? [retText.price] : []),
-  ];
-  const reason = reasons.length ? reasons.join(retText.join) : retText.balance;
+  const reasons = recommendation ? [
+    ...(recommendationStats.count ? [retText.rating + ' ' + recommendationStats.avg.toFixed(1) + '/5'] : []),
+    ...(recommendation.pricing === 'free' ? [retText.priceFree] : recommendation.pricing === 'freemium' ? [retText.priceFreemium] : []),
+    ...(recommendation.openSource ? [retText.open] : []),
+  ] : [];
+  const reason = reasons.length ? reasons.join(' · ') : retText.balance;
 
 
   return (
@@ -157,7 +181,9 @@ export function CompareDialog({ items, lang, stats, t, description, escEnabled, 
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-violet-600 text-xs font-bold text-white">RET</span>
           <div className="min-w-0 text-sm">
             <p className="font-semibold">{retText.intro}</p>
-            <p className="mt-1 text-zinc-700 dark:text-zinc-300">{retText.lead} <b>{recommendation?.name}</b> {retText.because} {reason}.</p>
+            <p className="mt-1 text-zinc-700 dark:text-zinc-300">{retText.lead} <b>{recommendation?.name}</b></p>
+            <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">{retText.because} {reason}.</p>
+            <p className="mt-1 text-xs text-zinc-500">{recommendationStats.count ? retText.basis : retText.noRating}</p>
           </div>
         </div>
       </div>
