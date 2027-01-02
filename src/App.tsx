@@ -301,7 +301,15 @@ export default function App() {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { apply(); return; }
     // A page-wide animation freezes weaker phones, so touch devices switch instantly
     if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) { apply(); return; }
-    if (document.startViewTransition) { document.startViewTransition(apply); return; }
+    if (document.startViewTransition) {
+      // Dark mode reveals from the top-right; light mode reveals from the bottom-left.
+      root.style.setProperty(
+        '--theme-reveal-origin',
+        next ? 'calc(100% - 3rem) 2.75rem' : '3rem calc(100% - 2.75rem)',
+      );
+      document.startViewTransition(apply);
+      return;
+    }
     root.classList.add('theme-anim');
     apply();
     window.setTimeout(() => root.classList.remove('theme-anim'), 450);
