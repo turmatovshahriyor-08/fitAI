@@ -119,6 +119,11 @@ function normalize(value: string) {
     .replace(/[’‘']/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
+function containsTerm(query: string, term: string) {
+  const normalized = normalize(term);
+  return normalized.length > 0 && (` ${query} `).includes(` ${normalized} `);
+}
+
 function readSaved(uid: string): SavedState {
   try {
     const raw = localStorage.getItem(STORAGE_PREFIX + uid);
@@ -131,7 +136,7 @@ function readSaved(uid: string): SavedState {
     ).slice(-MAX_MESSAGES) : [];
     const p = parsed.preferences && typeof parsed.preferences === 'object' ? parsed.preferences : emptyPreferences;
     const clean = (v: unknown) => Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string').slice(0, 30))] : [];
-    const cleanCategories = (v: unknown): Category[] => Array.isArray(v) ? [...new Set(v.filter((x): x is Category => typeof x === 'string' && x in terms))] : [];
+    const cleanCategories = (v: unknown): Category[] => Array.isArray(v) ? [...new Set(v.filter((x): x is Category => typeof x === 'string' && Object.prototype.hasOwnProperty.call(terms, x)))] : [];
     return { messages, preferences: {
       likedCategories: cleanCategories(p.likedCategories), avoidedCategories: cleanCategories(p.avoidedCategories),
       likedTools: clean(p.likedTools), dislikedTools: clean(p.dislikedTools),
@@ -197,12 +202,13 @@ export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
     const alternative = actionId === 'alternative' || /(?:^|\s)(?:alternative|muqobil|orniga|oxshash|boshqa|alternativ|аналог\p{L}*|замен\p{L}*)(?:\s|$)/u.test(q);
     const compare = actionId === 'compare';
     const categories = Object.entries(terms)
-      .filter(([, words]) => words.some((word) => q.includes(normalize(word))))
+      .filter(([, words]) => words.some((word) => containsTerm(q, word)))
       .map(([category]) => category);
     const words = q.split(' ').filter((word) => word.length > 2);
     const scored = tools.map((tool) => {
       const searchable = normalize(tool.name + ' ' + description(tool));
-      const overlap = words.filter((word) => searchable.includes(word)).length;
+      const searchableWords = new Set(searchable.split(' '));
+      const overlap = words.filter((word) => searchableWords.has(word)).length;
       const liked = preferences.likedCategories.includes(tool.category) ? 1.5 : 0;
       const avoided = preferences.avoidedCategories.includes(tool.category) ? 2.5 : 0;
       const likedTool = preferences.likedTools.includes(tool.name) ? 2 : 0;
