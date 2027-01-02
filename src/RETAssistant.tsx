@@ -185,12 +185,13 @@ const actionMode: Record<string, RETMode> = {
 
 function inferMode(value: string): RETMode {
   const query = value.toLocaleLowerCase();
-  if (/\\b(search the web|web search|internetdan|internetda izla|qidirib top|поиск в интернете|найди в интернете|исследуй)\\b/u.test(query)) return 'research';
-  if (/\\b(generate an image|create an image|draw|rasm yarat|rasm chiz|tasvir yarat|создай изображение|нарисуй)\\b/u.test(query)) return 'image';
-  if (/\\b(write code|debug|programming|kod yoz|dasturlash|xatoni tuzat|напиши код|программирование|исправь код)\\b/u.test(query)) return 'code';
-  if (/\\b(prompt generator|create a prompt|make a prompt|prompt yarat|prompt tuz|промпт|промт)\\b/u.test(query)) return 'prompt';
-  if (/\\b(workflow|multi ai|bir nechta ai|bosqichma bosqich|рабочий процесс|несколько ии)\\b/u.test(query)) return 'workflow';
-  return 'chat';
+  const has = (terms: string[]) => terms.some((term) => query.includes(term));
+  if (has(["search the web", "web search", "internetdan", "internetda izla", "qidirib top", "поиск в интернете", "найди в интернете", "исследуй"])) return "research";
+  if (has(["generate an image", "create an image", "draw", "rasm yarat", "rasm chiz", "tasvir yarat", "создай изображение", "нарисуй"])) return "image";
+  if (has(["write code", "debug", "programming", "kod yoz", "dasturlash", "xatoni tuzat", "напиши код", "программирование", "исправь код"])) return "code";
+  if (has(["prompt generator", "create a prompt", "make a prompt", "prompt yarat", "prompt tuz", "промпт", "промт"])) return "prompt";
+  if (has(["workflow", "multi ai", "bir nechta ai", "bosqichma bosqich", "рабочий процесс", "несколько ии"])) return "workflow";
+  return "chat";
 }
 
 const actionIcons: Record<string, typeof Sparkles> = {
