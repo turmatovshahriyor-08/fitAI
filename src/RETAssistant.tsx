@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bot, Send, X, ExternalLink, ThumbsUp, ThumbsDown, Sparkles, GitCompareArrows, Gift, RefreshCw, GraduationCap } from 'lucide-react';
+import { Send, X, ExternalLink, ThumbsUp, ThumbsDown, Sparkles, GitCompareArrows, Gift, RefreshCw, GraduationCap } from 'lucide-react';
 import { currentUserId, getSupabase, getSupabaseIdle } from './supabase';
 import type { Category, Lang, Tool } from './data';
 import { findRETMatches, isRETCategory } from './retEngine';
