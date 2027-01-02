@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bot, Send, X, ExternalLink, ThumbsUp, ThumbsDown, Sparkles, GitCompareArrows, Gift, RefreshCw, GraduationCap } from 'lucide-react';
+import { Send, X, ExternalLink, ThumbsUp, ThumbsDown, Sparkles, GitCompareArrows, Gift, RefreshCw, GraduationCap } from 'lucide-react';
 import { currentUserId, getSupabase, getSupabaseIdle } from './supabase';
 import type { Category, Lang, Tool } from './data';
 import { findRETMatches, isRETCategory } from './retEngine';
@@ -522,16 +522,35 @@ export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTo
   return (
     <>
       {open && (
-        <section className={`glass glass-strong fixed right-3 z-[70] flex w-[min(23rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-3xl shadow-2xl ${hasCompareSelection ? 'bottom-[calc(8.5rem+env(safe-area-inset-bottom))] max-h-[min(34rem,calc(100dvh-11rem))]' : 'bottom-[calc(5rem+env(safe-area-inset-bottom))] max-h-[min(38rem,calc(100dvh-6rem))]'}`}
+        <section className={`ret-chat-panel is-open glass glass-strong fixed right-3 z-[70] flex w-[min(23rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-3xl shadow-2xl ${hasCompareSelection ? 'bottom-[calc(8.5rem+env(safe-area-inset-bottom))] max-h-[min(34rem,calc(100dvh-11rem))]' : 'bottom-[calc(5rem+env(safe-area-inset-bottom))] max-h-[min(38rem,calc(100dvh-6rem))]'}`}
           aria-label="RET assistant">
           <header className="flex items-center gap-3 border-b border-black/10 p-4 dark:border-white/10">
-            <span className="grid h-10 w-10 place-items-center rounded-full bg-violet-600 text-white"><Bot size={21} /></span>
+            <span className="ret-bot-avatar grid h-10 w-10 shrink-0 place-items-center rounded-full bg-violet-600 text-white" role="img" aria-label="RET waving robot">
+              <svg className="ret-bot-svg" viewBox="0 0 48 48" width="40" height="40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <path d="M24 7V11" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+                <circle cx="24" cy="5" r="2" fill="#C4B5FD" />
+                <rect x="10" y="12" width="28" height="23" rx="8" fill="#F5F3FF" />
+                <rect x="13" y="15" width="22" height="17" rx="5" fill="#DDD6FE" />
+                <path d="M17 22.5C17 21.12 18.12 20 19.5 20C20.88 20 22 21.12 22 22.5" stroke="#6D28D9" strokeWidth="2.4" strokeLinecap="round" />
+                <path d="M26 22.5C26 21.12 27.12 20 28.5 20C29.88 20 31 21.12 31 22.5" stroke="#6D28D9" strokeWidth="2.4" strokeLinecap="round" />
+                <path d="M20 28H28" stroke="#8B5CF6" strokeWidth="2" strokeLinecap="round" />
+                <path d="M16 35V38M32 35V38" stroke="#DDD6FE" strokeWidth="2.5" strokeLinecap="round" />
+                <path d="M16 38H32" stroke="#DDD6FE" strokeWidth="2.5" strokeLinecap="round" />
+                <g className="ret-bot-wave-arm">
+                  <path d="M34 27L38 21" stroke="#F5F3FF" strokeWidth="4" strokeLinecap="round" />
+                  <path d="M38 21L40 15" stroke="#F5F3FF" strokeWidth="4" strokeLinecap="round" />
+                  <path d="M37.5 15.5L40 12.5M40 15L43 14M40.5 17L43.5 18" stroke="#F5F3FF" strokeWidth="2.5" strokeLinecap="round" />
+                  <circle cx="34" cy="27" r="2.5" fill="#C4B5FD" />
+                </g>
+                <path d="M10 27L8 30" stroke="#DDD6FE" strokeWidth="3" strokeLinecap="round" />
+              </svg>
+            </span>
             <span className="min-w-0 flex-1"><b className="block">{t.title}</b><span className="text-xs text-emerald-600">{authReady ? t.online : t.connecting}</span></span>
             <button type="button" onClick={clear} aria-label={t.clear} title={t.clear} className="glass-press rounded-full p-2"><RefreshCw size={15} /></button>
             <button type="button" onClick={() => setOpen(false)} aria-label={t.close} className="glass-press rounded-full p-2"><X size={17} /></button>
           </header>
           <div ref={messageListRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain touch-pan-y p-3" aria-live="polite" style={{ overscrollBehaviorY: "contain", WebkitOverflowScrolling: "touch" }}>
-            <div className="max-w-[90%] rounded-2xl rounded-tl-md bg-black/5 p-3 text-sm dark:bg-white/10">{t.welcome}</div>
+            <div className="ret-chat-greeting max-w-[90%] rounded-2xl rounded-tl-md bg-black/5 p-3 text-sm dark:bg-white/10">{t.welcome}</div>
             {resolvedMessages.map((message) => (
               <div key={message.id} className={message.role === 'user' ? 'ml-auto max-w-[90%]' : 'max-w-[97%]'}>
                 <div className={`whitespace-pre-wrap break-words rounded-2xl p-3 text-sm ${message.role === 'user' ? 'bg-violet-600 text-white' : 'bg-black/5 dark:bg-white/10'}`}>{message.text}</div>
@@ -572,7 +591,7 @@ export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTo
               </div>
             )}
           </div>
-          <div className="border-t border-black/10 px-3 pt-2 dark:border-white/10">
+          <div className="ret-chat-actions border-t border-black/10 px-3 pt-2 dark:border-white/10">
             <p className="mb-2 text-[11px] font-medium text-zinc-500">{t.quick}</p>
             <div className="flex gap-2 overflow-x-auto overscroll-x-contain pb-2">
               {t.actions.map((action) => {
