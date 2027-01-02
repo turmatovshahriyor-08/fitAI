@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Search, ExternalLink, Check, X, Heart, Sparkles, PenLine, Trophy, Flame, Globe } from 'lucide-react';
 import { tools, ui, slugify, fmtUsd, type Category, type Pricing, type Lang, type Tool } from './data';
@@ -97,8 +97,7 @@ function interpretSearch(query: string) {
   return { q, alternative, freeOnly, cheap, budget, source, category, smart: alternative || freeOnly || cheap || !!budget || (!!source && !!category) };
 }
 
-function matchesSearch(tool: Tool, query: string, lang: Lang): boolean {
-  const intent = interpretSearch(query);
+function matchesSearch(tool: Tool, query: string, lang: Lang, intent = interpretSearch(query)): boolean {
   if (!intent.smart) {
     const q = query.trim().toLowerCase();
     return !q || tool.name.toLowerCase().includes(q) || getToolDescription(tool, lang).toLowerCase().includes(q);
@@ -134,6 +133,15 @@ export default function App() {
   const [onlyTop, setOnlyTop] = useState(false);
   const [onlyTrending, setOnlyTrending] = useState(false);
   const [pageState, setPageState] = useState({ sig: '', n: PAGE_SIZE });
+  const [pageSize, setPageSize] = useState(() =>
+    window.matchMedia('(max-width: 639px), (pointer: coarse)').matches ? 12 : PAGE_SIZE,
+  );
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 639px), (pointer: coarse)');
+    const update = () => setPageSize(media.matches ? 12 : PAGE_SIZE);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
   const [flags, setFlags] = useState<Record<'uz' | 'noVpn' | 'localPay', boolean>>({ uz: false, noVpn: false, localPay: false });
   const [picked, setPicked] = useState<string[]>(initialPicked);
   const [compareOpen, setCompareOpen] = useState(() => initialPicked().length >= 2);
@@ -142,10 +150,10 @@ export default function App() {
   const { reviews, save, remove, stats, shared, loading: reviewsLoading } = useReviews();
   const { favs, toggle: toggleFav } = useFavorites();
   const [account, setAccount] = useState(false);
-  const openToolDialog = (name: string) => { setOpenTool(name); void recordView(name); };
+  const openToolDialog = useCallback((name: string) => { setOpenTool(name); void recordView(name); }, []);
   const rate = useRate();
   const t = ui[lang];
-  const describe = (tool: Tool) => getToolDescription(tool, lang);
+  const describe = useCallback((tool: Tool) => getToolDescription(tool, lang), [lang]);
   const topTools = useMemo(() => tools.filter((x) => x.topRank !== undefined).sort((a, b) => (a.topRank ?? 0) - (b.topRank ?? 0)), []);
   // Calculate each tool's rating once; avoid rescanning reviews inside the sort comparator.
   const ratingStats = useMemo(() => new Map(tools.map((tool) => [tool.name, stats(tool.name)])), [stats]);
@@ -246,7 +254,7 @@ export default function App() {
       (!onlyTop || x.topRank !== undefined) &&
       (!onlyTrending || trendOrder.includes(x.name)) &&
       (!flags.uz || x.uz) && (!flags.noVpn || x.noVpn) && (!flags.localPay || x.localPay) &&
-      (!query.trim() || matchesSearch(x, query, lang) ||
+      (!query.trim() || matchesSearch(x, query, lang, intent) ||
         (!intent.smart && t[x.category].toLowerCase().includes(query.trim().toLowerCase()))));
     if (intent.alternative || intent.cheap || intent.budget !== undefined) {
       const cost = (tool: Tool) => tool.priceUSD ?? (tool.pricing !== 'paid' ? 0 : Number.POSITIVE_INFINITY);
@@ -268,7 +276,7 @@ export default function App() {
 
   // Draw a page of cards at a time; any change of filter or language starts again from the first page
   const sig = [query, cat, price, sort, onlyFav, onlyTop, onlyTrending, flags.uz, flags.noVpn, flags.localPay, lang].join('|');
-  const visibleCount = pageState.sig === sig ? pageState.n : PAGE_SIZE;
+  const visibleCount = pageState.sig === sig ? pageState.n : pageSize;
   const visible = shown.slice(0, visibleCount);
 
   const toggle = (name: string) =>
@@ -467,7 +475,7 @@ export default function App() {
         </ul>
         {shown.length > visibleCount && (
           <div className="mt-6 flex justify-center">
-            <button type="button" onClick={() => setPageState({ sig, n: visibleCount + PAGE_SIZE })}
+            <button type="button" onClick={() => setPageState({ sig, n: visibleCount + pageSize })}
               className="glass glass-press min-h-12 rounded-full px-6 text-sm font-medium text-zinc-800 dark:text-zinc-100">
               {t.showMore} ({shown.length - visibleCount})
             </button>
