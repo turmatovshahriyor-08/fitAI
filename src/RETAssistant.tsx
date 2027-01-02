@@ -26,7 +26,7 @@ const MAX_MESSAGES = 40;
 
 const copy = {
   uz: {
-    title: 'RET', online: 'AI yordamchi', welcome: 'Salom! Bugun qanday AI vositasini xohlaysiz?',
+    title: 'RET', online: 'AI yordamchi', connecting: 'Hisobingiz tekshirilmoqda…', welcome: 'Salom! Bugun qanday AI vositasini xohlaysiz?',
     placeholder: 'Maqsadingizni yozing…', send: 'Yuborish', empty: 'Masalan: video montaj, rasm yaratish yoki dasturlash.',
     found: 'Sizga mos kelishi mumkin bo‘lgan vositalar:', none: 'Hozircha mos vosita topilmadi. Boshqacha ta’riflab ko‘ring.',
     open: 'Ko‘rish', close: 'Chatni yopish', quick: 'Tezkor buyruqlar',
@@ -47,7 +47,7 @@ const copy = {
     why: 'Nega tavsiya qilindi', free: 'Bepul', freemium: 'Bepul + pullik', paid: 'Pullik',
   },
   ru: {
-    title: 'RET', online: 'ИИ-помощник', welcome: 'Здравствуйте! Какой ИИ-инструмент вам нужен сегодня?',
+    title: 'RET', online: 'ИИ-помощник', connecting: 'Проверяем ваш аккаунт…', welcome: 'Здравствуйте! Какой ИИ-инструмент вам нужен сегодня?',
     placeholder: 'Опишите вашу задачу…', send: 'Отправить', empty: 'Например: монтаж видео, создание изображений или программирование.',
     found: 'Вот инструменты, которые могут вам подойти:', none: 'Пока не удалось найти подходящий инструмент. Попробуйте описать задачу иначе.',
     open: 'Открыть', close: 'Закрыть чат', quick: 'Быстрые команды',
@@ -68,7 +68,7 @@ const copy = {
     why: 'Почему рекомендовано', free: 'Бесплатно', freemium: 'Бесплатно + платно', paid: 'Платно',
   },
   en: {
-    title: 'RET', online: 'AI assistant', welcome: 'Hi! What AI tool are you looking for today?',
+    title: 'RET', online: 'AI assistant', connecting: 'Checking your account…', welcome: 'Hi! What AI tool are you looking for today?',
     placeholder: 'Describe what you want to do…', send: 'Send', empty: 'For example: video editing, image generation, or coding.',
     found: 'These tools may fit your needs:', none: 'I could not find a close match yet. Try describing your task another way.',
     open: 'View', close: 'Close chat', quick: 'Quick actions',
@@ -89,7 +89,7 @@ const copy = {
     why: 'Why recommended', free: 'Free', freemium: 'Free + paid', paid: 'Paid',
   },
 } satisfies Record<Lang, {
-  title: string; online: string; welcome: string; placeholder: string; send: string; empty: string;
+  title: string; online: string; connecting: string; welcome: placeholder: string; send: string; empty: string;
   found: string; none: string; open: string; close: string; quick: string;
   actions: { id: string; label: string; prompt: string }[]; helpful: string; notHelpful: string;
   thanks: string; feedbackSaved: string; preferenceHint: string; compareHint: string;
@@ -127,6 +127,7 @@ export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
   const [uid, setUid] = useState<string | null>(null);
+  const [authReady, setAuthReady] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [preferences, setPreferences] = useState<Preferences>(emptyPreferences);
   const [hydratedUid, setHydratedUid] = useState<string | null>(null);
@@ -136,7 +137,11 @@ export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
     let alive = true;
     let unsubscribe: (() => void) | undefined;
     getSupabaseIdle().then(async (sb) => {
-      if (!sb || !alive) return;
+      if (!alive) return;
+      if (!sb) {
+        setAuthReady(true);
+        return;
+      }
       const { data: { subscription } } = sb.auth.onAuthStateChange((_event, session) => {
         if (!alive) return;
         const user = session?.user;
@@ -144,8 +149,13 @@ export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
       });
       unsubscribe = () => subscription.unsubscribe();
       const userId = await currentUserId();
-      if (alive) setUid(userId);
-    }).catch(() => undefined);
+      if (alive) {
+        setUid(userId);
+        setAuthReady(true);
+      }
+    }).catch(() => {
+      if (alive) setAuthReady(true);
+    });
     return () => { alive = false; unsubscribe?.(); };
   }, []);
 
@@ -171,6 +181,7 @@ export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
   }, []);
 
   const reply = (value: string, actionId?: string) => {
+    if (!authReady || !uid) return;
     const result = findRETMatches({ query: value, actionId, tools, description, preferences });
     const compare = actionId === 'compare';
     const response = compare
@@ -185,6 +196,7 @@ export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
   };
 
   const send = () => {
+    if (!authReady || !uid) return;
     const value = input.trim();
     if (value) reply(value);
   };
@@ -232,7 +244,7 @@ export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
           aria-label="RET assistant">
           <header className="flex items-center gap-3 border-b border-black/10 p-4 dark:border-white/10">
             <span className="grid h-10 w-10 place-items-center rounded-full bg-violet-600 text-white"><Bot size={21} /></span>
-            <span className="min-w-0 flex-1"><b className="block">{t.title}</b><span className="text-xs text-emerald-600">{t.online}</span></span>
+            <span className="min-w-0 flex-1"><b className="block">{t.title}</b><span className="text-xs text-emerald-600">{authReady ? t.online : t.connecting}</span></span>
             <button type="button" onClick={clear} aria-label={t.clear} title={t.clear} className="glass-press rounded-full p-2"><RefreshCw size={15} /></button>
             <button type="button" onClick={() => setOpen(false)} aria-label={t.close} className="glass-press rounded-full p-2"><X size={17} /></button>
           </header>
@@ -279,8 +291,8 @@ export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
             <div className="flex gap-2 overflow-x-auto pb-2">
               {t.actions.map((action, index) => {
                 const Icon = [Sparkles, Gift, GitCompareArrows, RefreshCw, GraduationCap][index];
-                return <button key={action.id} type="button" onClick={() => reply(action.prompt, action.id)}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-black/10 px-3 py-2 text-xs transition-colors hover:bg-violet-500/10 dark:border-white/10">
+                return <button key={action.id} type="button" disabled={!authReady || !uid} onClick={() => reply(action.prompt, action.id)}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-black/10 px-3 py-2 text-xs transition-colors hover:bg-violet-500/10 disabled:cursor-wait disabled:opacity-50 dark:border-white/10">
                   <Icon size={13} className="text-violet-500" />{action.label}
                 </button>;
               })}
@@ -288,8 +300,8 @@ export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
           </div>
           <form className="flex items-center gap-2 border-t border-black/10 p-3 dark:border-white/10" onSubmit={(event) => { event.preventDefault(); send(); }}>
             <input value={input} onChange={(event) => setInput(event.target.value)} placeholder={t.placeholder}
-              className="min-w-0 flex-1 rounded-full bg-black/5 px-4 py-3 text-sm outline-none dark:bg-white/10" />
-            <button type="submit" disabled={!input.trim()} aria-label={t.send}
+              disabled={!authReady || !uid} className="min-w-0 flex-1 rounded-full bg-black/5 px-4 py-3 text-sm outline-none disabled:opacity-60 dark:bg-white/10" />
+            <button type="submit" disabled={!authReady || !uid || !input.trim()} aria-label={t.send}
               className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-violet-600 text-white disabled:opacity-40"><Send size={16} /></button>
           </form>
         </section>
