@@ -16,6 +16,7 @@ import { AccountDialog } from './AccountDialog';
 import { recordView } from './cloud';
 import { initialLang, saveLang } from './lang';
 import { ToolLogo } from './ToolLogo';
+import { RETAssistant } from './RETAssistant';
 
 const displayPlanName = (name: string) => {
   const match = /^Pro (100|200|500)$/.exec(name.trim());
@@ -486,6 +487,8 @@ export default function App() {
       )}
 
       {account && <AccountDialog lang={lang} onClose={() => setAccount(false)} onOpen={(n) => { setAccount(false); openToolDialog(n); }} />}
+
+      <RETAssistant tools={tools} lang={lang} description={describe} onOpenTool={openToolDialog} />
 
       <footer className="mt-12 space-y-2 text-xs text-zinc-600 dark:text-zinc-400">
         <p>{t.priceNote}</p>
