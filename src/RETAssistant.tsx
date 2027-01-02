@@ -212,6 +212,15 @@ export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTo
   const [compareCandidates, setCompareCandidates] = useState<string[]>([]);
   const messageListRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const uidRef = useRef<string | null>(null);
+  const authGenerationRef = useRef(0);
+  const applyUid = (nextUid: string | null) => {
+    if (uidRef.current !== nextUid) {
+      uidRef.current = nextUid;
+      authGenerationRef.current += 1;
+    }
+    setUid(nextUid);
+  };
   const t = copy[lang];
   const canInteract = authReady && !!uid && hydratedUid === uid;
 
@@ -224,15 +233,17 @@ export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTo
         setAuthReady(true);
         return;
       }
+      let authEventSeen = false;
       const { data: { subscription } } = sb.auth.onAuthStateChange((_event, session) => {
         if (!alive) return;
+        authEventSeen = true;
         const user = session?.user;
-        setUid(user && !user.is_anonymous ? user.id : null);
+        applyUid(user && !user.is_anonymous ? user.id : null);
       });
       unsubscribe = () => subscription.unsubscribe();
       const userId = await currentUserId();
       if (alive) {
-        setUid(userId);
+        if (!authEventSeen) applyUid(userId);
         setAuthReady(true);
       }
     }).catch(() => {
@@ -243,6 +254,10 @@ export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTo
 
   useEffect(() => {
     let active = true;
+    setSending(false);
+    setInput('');
+    setComparePending(false);
+    setCompareCandidates([]);
     if (!uid) {
       setMessages([]);
       setPreferences(emptyPreferences);
@@ -340,7 +355,11 @@ export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTo
   }, []);
 
   const reply = async (value: string, actionId?: string) => {
-    if (!canInteract || sending) return;
+    if (!canInteract || !uid || sending) return;
+    const requestUid = uid;
+    const requestGeneration = authGenerationRef.current;
+    const isCurrentRequest = () =>
+      uidRef.current === requestUid && authGenerationRef.current === requestGeneration;
 
     const userMessage: Message = {
       id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -377,6 +396,7 @@ export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTo
     try {
       const sb = await getSupabase();
       if (!sb) throw new Error('RET backend is unavailable.');
+      if (!isCurrentRequest()) return;
       const catalog = tools.slice(0, 120).map((tool) => ({
         name: tool.name,
         category: tool.category,
@@ -386,15 +406,17 @@ export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTo
         priceUSD: tool.priceUSD ?? null,
       }));
       const history = [
-        ...messages.slice(-8).map((message) => ({
+        ...messages.slice(-13).map((message) => ({
           role: message.role === 'ret' ? 'assistant' : 'user',
           content: message.text.slice(0, 1800),
         })),
         { role: 'user', content: value },
       ];
+      if (!isCurrentRequest()) return;
       const { data, error } = await sb.functions.invoke('ret-assistant', {
         body: { mode, messages: history, catalog },
       });
+      if (!isCurrentRequest()) return;
       if (error) throw error;
       const result = data as RETResponse | null;
       if (!result || result.error) throw new Error(result?.error || 'RET returned an empty response.');
@@ -406,6 +428,7 @@ export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTo
         image: result.imageData,
       });
     } catch (error) {
+      if (!isCurrentRequest()) return;
       const status = typeof error === 'object' && error !== null && 'context' in error && error.context instanceof Response
         ? error.context.status
         : undefined;
@@ -422,7 +445,7 @@ export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTo
       });
       console.warn('RET AI request failed:', error);
     } finally {
-      setSending(false);
+      if (isCurrentRequest()) setSending(false);
     }
   };
 
