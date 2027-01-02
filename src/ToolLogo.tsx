@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Tool } from './data';
 
 /** Load a compact favicon for the tool's own domain. */
-function logoUrl(toolUrl: string, size = 128): string | null {
+function logoUrl(toolUrl: string, size = 64): string | null {
   try {
     const hostname = new URL(toolUrl).hostname;
     return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostname)}&sz=${size}`;
