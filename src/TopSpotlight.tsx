@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
 import { fmtUsd, type Tool } from './data';
 import { Stars } from './Reviews';
@@ -75,7 +75,7 @@ function Slide({ tool, index, t, describe, stats, leaving, onOpen }: SlideProps)
 }
 
 /** Top AI tools that slowly rotate in a glass card. Stops when the pointer is on or near the card, and has a pause button. */
-export function TopSpotlight({ tools, t, describe, stats, onOpen }: Props) {
+export const TopSpotlight = memo(function TopSpotlight({ tools, t, describe, stats, onOpen }: Props) {
   const [index, setIndex] = useState(0);
   const [prev, setPrev] = useState<number | null>(null);
   const [hold, setHold] = useState(false); // pointer on the card, or keyboard focus inside it
@@ -104,6 +104,7 @@ export function TopSpotlight({ tools, t, describe, stats, onOpen }: Props) {
 
   // proximity: stop before the pointer even reaches the card, so it never swaps just as you go to click
   useEffect(() => {
+    if (window.matchMedia('(pointer: coarse)').matches) return;
     let raf = 0;
     const onMove = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return;
@@ -177,4 +178,4 @@ export function TopSpotlight({ tools, t, describe, stats, onOpen }: Props) {
       </div>
     </section>
   );
-}
+});
