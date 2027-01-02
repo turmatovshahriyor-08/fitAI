@@ -183,6 +183,16 @@ const actionMode: Record<string, RETMode> = {
   research: 'research', prompt: 'prompt', image: 'image', code: 'code', workflow: 'workflow',
 };
 
+function inferMode(value: string): RETMode {
+  const query = value.toLocaleLowerCase();
+  if (/\\b(search the web|web search|internetdan|internetda izla|qidirib top|поиск в интернете|найди в интернете|исследуй)\\b/u.test(query)) return 'research';
+  if (/\\b(generate an image|create an image|draw|rasm yarat|rasm chiz|tasvir yarat|создай изображение|нарисуй)\\b/u.test(query)) return 'image';
+  if (/\\b(write code|debug|programming|kod yoz|dasturlash|xatoni tuzat|напиши код|программирование|исправь код)\\b/u.test(query)) return 'code';
+  if (/\\b(prompt generator|create a prompt|make a prompt|prompt yarat|prompt tuz|промпт|промт)\\b/u.test(query)) return 'prompt';
+  if (/\\b(workflow|multi ai|bir nechta ai|bosqichma bosqich|рабочий процесс|несколько ии)\\b/u.test(query)) return 'workflow';
+  return 'chat';
+}
+
 const actionIcons: Record<string, typeof Sparkles> = {
   best: Sparkles, free: Gift, compare: GitCompareArrows, alternative: RefreshCw, study: GraduationCap,
   research: Sparkles, prompt: Sparkles, image: Sparkles, code: Sparkles, workflow: GitCompareArrows,
@@ -358,7 +368,7 @@ export function RETAssistant({ tools, lang, description, onOpenTool, onCompareTo
     }
 
     setSending(true);
-    const mode: RETMode = actionMode[actionId ?? ''] ?? 'chat';
+    const mode: RETMode = actionMode[actionId ?? ''] ?? inferMode(value);
     try {
       const sb = await getSupabase();
       if (!sb) throw new Error('RET backend is unavailable.');
