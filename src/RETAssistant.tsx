@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Bot, MessageCircle, Send, X, ExternalLink } from 'lucide-react';
 import type { Lang, Tool } from './data';
 
