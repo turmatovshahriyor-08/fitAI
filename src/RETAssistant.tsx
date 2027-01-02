@@ -132,6 +132,7 @@ export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
   const [preferences, setPreferences] = useState<Preferences>(emptyPreferences);
   const [hydratedUid, setHydratedUid] = useState<string | null>(null);
   const t = copy[lang];
+  const canInteract = authReady && !!uid && hydratedUid === uid;
 
   useEffect(() => {
     let alive = true;
@@ -181,7 +182,7 @@ export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
   }, []);
 
   const reply = (value: string, actionId?: string) => {
-    if (!authReady || !uid) return;
+    if (!canInteract) return;
     const result = findRETMatches({ query: value, actionId, tools, description, preferences });
     const compare = actionId === 'compare';
     const response = compare
@@ -291,7 +292,7 @@ export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
             <div className="flex gap-2 overflow-x-auto pb-2">
               {t.actions.map((action, index) => {
                 const Icon = [Sparkles, Gift, GitCompareArrows, RefreshCw, GraduationCap][index];
-                return <button key={action.id} type="button" disabled={!authReady || !uid} onClick={() => reply(action.prompt, action.id)}
+                return <button key={action.id} type="button" disabled={!canInteract} onClick={() => reply(action.prompt, action.id)}
                   className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-black/10 px-3 py-2 text-xs transition-colors hover:bg-violet-500/10 disabled:cursor-wait disabled:opacity-50 dark:border-white/10">
                   <Icon size={13} className="text-violet-500" />{action.label}
                 </button>;
@@ -301,7 +302,7 @@ export function RETAssistant({ tools, lang, description, onOpenTool }: Props) {
           <form className="flex items-center gap-2 border-t border-black/10 p-3 dark:border-white/10" onSubmit={(event) => { event.preventDefault(); send(); }}>
             <input value={input} onChange={(event) => setInput(event.target.value)} placeholder={t.placeholder}
               disabled={!authReady || !uid} className="min-w-0 flex-1 rounded-full bg-black/5 px-4 py-3 text-sm outline-none disabled:opacity-60 dark:bg-white/10" />
-            <button type="submit" disabled={!authReady || !uid || !input.trim()} aria-label={t.send}
+            <button type="submit" disabled={!canInteract || !input.trim()} aria-label={t.send}
               className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-violet-600 text-white disabled:opacity-40"><Send size={16} /></button>
           </form>
         </section>
