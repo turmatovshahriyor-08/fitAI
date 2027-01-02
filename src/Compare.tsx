@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Check, Link2, Minus, X, ExternalLink } from 'lucide-react';
-import { fmtUsd, type Tool } from './data';
+import { fmtUsd, type Lang, type Tool } from './data';
 import { Stars } from './Reviews';
 
 const priceRank = { free: 0, freemium: 1, paid: 2 } as const;
 
 interface Props {
   items: Tool[];
+  lang: Lang;
   stats: (name: string) => { avg: number; count: number };
   description: (tool: Tool) => string;
   t: Record<string, string>;
@@ -18,7 +19,7 @@ interface Props {
   onClose: () => void;
 }
 
-export function CompareDialog({ items, stats, t, description, escEnabled, shareUrl, priceText, onRemove, onReviews, onClose }: Props) {
+export function CompareDialog({ items, lang, stats, t, description, escEnabled, shareUrl, priceText, onRemove, onReviews, onClose }: Props) {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -47,6 +48,24 @@ export function CompareDialog({ items, stats, t, description, escEnabled, shareU
   const th = 'sticky left-0 z-10 w-28 min-w-[7rem] bg-white/80 p-3 text-left text-sm font-normal text-zinc-600 backdrop-blur dark:bg-zinc-900/80 dark:text-zinc-400';
   const td = 'min-w-[11rem] p-3 align-top text-sm';
   const row = 'border-t border-white/40 dark:border-white/10';
+  const retText = {
+    uz: { intro: 'RET tavsiyasi', lead: 'Men', because: 'ni tavsiya qilaman, chunki', rating: 'foydalanuvchilar bahosi yuqoriroq', price: 'narxi nisbatan qulayroq', balance: 'tanlangan vositalar ichida yaxshi muvozanat taklif qiladi', noData: 'Bu tanlovda reyting va narx bo‘yicha eng maqbul variant.' },
+    ru: { intro: 'Рекомендация RET', lead: 'Я рекомендую', because: ', потому что', rating: 'у него выше оценка пользователей', price: 'у него более доступная цена', balance: 'он предлагает хороший баланс среди выбранных инструментов', noData: 'Это наиболее подходящий вариант по рейтингу и цене среди выбранных.' },
+    en: { intro: 'RET recommendation', lead: 'I recommend', because: 'because', rating: 'it has a stronger user rating', price: 'it is more affordable', balance: 'it offers a good balance among the selected tools', noData: 'It is the strongest overall option by rating and price among the selected tools.' },
+  }[lang];
+  const recommendation = [...items].sort((a, b) => {
+    const ar = stats(a.name), br = stats(b.name);
+    const aScore = (ar.count ? ar.avg * 2 + Math.log1p(ar.count) : 0) - priceRank[a.pricing] * 0.35;
+    const bScore = (br.count ? br.avg * 2 + Math.log1p(br.count) : 0) - priceRank[b.pricing] * 0.35;
+    return bScore - aScore;
+  })[0];
+  const recommendationStats = recommendation ? stats(recommendation.name) : { avg: 0, count: 0 };
+  const reasons = [
+    ...(recommendationStats.count ? [retText.rating] : []),
+    ...(recommendation?.pricing === 'free' ? [retText.price] : []),
+  ];
+  const reason = reasons.length ? reasons.join(' va ') : retText.balance;
+
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/30 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm sm:items-center"
@@ -133,6 +152,13 @@ export function CompareDialog({ items, stats, t, description, escEnabled, shareU
               </tr>
             </tbody>
           </table>
+        </div>
+        <div className="mt-4 flex items-start gap-3 rounded-2xl border border-violet-500/20 bg-violet-500/5 p-3 sm:p-4">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-violet-600 text-xs font-bold text-white">RET</span>
+          <div className="min-w-0 text-sm">
+            <p className="font-semibold">{retText.intro}</p>
+            <p className="mt-1 text-zinc-700 dark:text-zinc-300">{retText.lead} <b>{recommendation?.name}</b> {retText.because} {reason}.</p>
+          </div>
         </div>
       </div>
     </div>
