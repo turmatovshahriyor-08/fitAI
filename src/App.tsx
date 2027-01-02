@@ -299,8 +299,7 @@ export default function App() {
     // Change the DOM synchronously so the view transition captures the new theme
     const apply = () => { root.classList.toggle('dark', next); flushSync(() => setDark(next)); };
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { apply(); return; }
-    // A page-wide animation freezes weaker phones, so touch devices switch instantly
-    if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) { apply(); return; }
+    // Use the radial reveal on touch devices too whenever the browser supports View Transitions.
     if (document.startViewTransition) {
       // Dark mode reveals from the top-right; light mode reveals from the bottom-left.
       root.style.setProperty(
@@ -312,7 +311,7 @@ export default function App() {
     }
     root.classList.add('theme-anim');
     apply();
-    window.setTimeout(() => root.classList.remove('theme-anim'), 450);
+    window.setTimeout(() => root.classList.remove('theme-anim'), 550);
   };
 
   const chip = (active: boolean) =>
