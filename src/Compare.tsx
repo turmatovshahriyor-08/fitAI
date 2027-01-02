@@ -49,9 +49,9 @@ export function CompareDialog({ items, lang, stats, t, description, escEnabled, 
   const td = 'min-w-[11rem] p-3 align-top text-sm';
   const row = 'border-t border-white/40 dark:border-white/10';
   const retText = {
-    uz: { intro: 'RET tavsiyasi', lead: 'Men', because: 'ni tavsiya qilaman, chunki', rating: 'foydalanuvchilar bahosi yuqoriroq', price: 'narxi nisbatan qulayroq', balance: 'tanlangan vositalar ichida yaxshi muvozanat taklif qiladi', noData: 'Bu tanlovda reyting va narx bo‘yicha eng maqbul variant.' },
-    ru: { intro: 'Рекомендация RET', lead: 'Я рекомендую', because: ', потому что', rating: 'у него выше оценка пользователей', price: 'у него более доступная цена', balance: 'он предлагает хороший баланс среди выбранных инструментов', noData: 'Это наиболее подходящий вариант по рейтингу и цене среди выбранных.' },
-    en: { intro: 'RET recommendation', lead: 'I recommend', because: 'because', rating: 'it has a stronger user rating', price: 'it is more affordable', balance: 'it offers a good balance among the selected tools', noData: 'It is the strongest overall option by rating and price among the selected tools.' },
+    uz: { intro: 'RET tavsiyasi', lead: 'Men', because: 'ni tavsiya qilaman, chunki', rating: 'foydalanuvchilar bahosi yuqoriroq', price: 'narxi nisbatan qulayroq', balance: 'tanlangan vositalar ichida yaxshi muvozanat taklif qiladi', noData: 'Bu tanlovda reyting va narx bo‘yicha eng maqbul variant.', join: ' va ' },
+    ru: { intro: 'Рекомендация RET', lead: 'Я рекомендую', because: ', потому что', rating: 'у него выше оценка пользователей', price: 'у него более доступная цена', balance: 'он предлагает хороший баланс среди выбранных инструментов', noData: 'Это наиболее подходящий вариант по рейтингу и цене среди выбранных.', join: ' и ' },
+    en: { intro: 'RET recommendation', lead: 'I recommend', because: 'because', rating: 'it has a stronger user rating', price: 'it is more affordable', balance: 'it offers a good balance among the selected tools', noData: 'It is the strongest overall option by rating and price among the selected tools.', join: ' and ' },
   }[lang];
   const recommendation = [...items].sort((a, b) => {
     const ar = stats(a.name), br = stats(b.name);
@@ -64,7 +64,7 @@ export function CompareDialog({ items, lang, stats, t, description, escEnabled, 
     ...(recommendationStats.count ? [retText.rating] : []),
     ...(recommendation?.pricing === 'free' ? [retText.price] : []),
   ];
-  const reason = reasons.length ? reasons.join(' va ') : retText.balance;
+  const reason = reasons.length ? reasons.join(retText.join) : retText.balance;
 
 
   return (
